@@ -518,24 +518,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
                 {d}
               </button>
             ))}
-            {hasWorkingBio ? (
-              <button
-                type="button"
-                onClick={triggerWorkerBiometric}
-                title="Unlock with Fingerprint"
-                className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
-                  bioWorkerId
-                    ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                    : 'bg-[#F5F5F7] text-slate-400'
-                }`}
-              >
-                <Fingerprint className="h-6 w-6" />
-              </button>
-            ) : (
-              <div className="mx-auto flex h-14 w-14 items-center justify-center text-slate-300">
-                <Lock className="h-4 w-4" />
-              </div>
-            )}
+            <div className="mx-auto flex h-14 w-14 items-center justify-center" />
             <button
               type="button"
               disabled={lockSecsLeft > 0}
@@ -600,26 +583,6 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
                 <Play className="h-4 w-4 shrink-0" /> {t('clock_in')}
               </>
             )}
-          </button>
-
-          <button
-            onClick={toggleWorkerBioSetting}
-            title="Fingerprint Login Setting"
-            className={`rounded-full p-2.5 transition ${
-              bioWorkerId === activeWorker.id
-                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                : 'bg-[#F5F5F7] text-slate-500 hover:bg-slate-200'
-            }`}
-          >
-            <Fingerprint className="h-4 w-4" />
-          </button>
-
-          <button
-            onClick={() => setShowSwitchModal(true)}
-            title="Switch Worker (Requires Owner Passcode)"
-            className="rounded-full bg-[#F5F5F7] p-2.5 text-slate-600 hover:bg-slate-200"
-          >
-            <Lock className="h-4 w-4" />
           </button>
         </div>
       </div>

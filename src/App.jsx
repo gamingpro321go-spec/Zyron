@@ -186,41 +186,41 @@ export default function App() {
       {/* Frosted Apple-style Top Bar */}
       <header className="sticky top-0 z-40 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1440px] flex-col gap-2.5 px-3.5 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          {/* Minimal Brand + Role Badge */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
+          {/* Minimal Brand + Role Badge + Mobile Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2 w-full lg:w-auto">
+            <div className="flex items-center gap-2 min-w-0">
               <div
-                className={`flex h-8 w-8 items-center justify-center rounded-xl text-white shadow-sm ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${
                   appMode === 'worker' ? 'bg-blue-600' : 'bg-slate-900'
                 }`}
               >
                 <span className="text-sm font-bold tracking-tight">Z</span>
               </div>
-              <span className="text-lg font-semibold tracking-tight text-slate-900">{t('brand')}</span>
+              <span className="text-base sm:text-lg font-semibold tracking-tight text-slate-900">{t('brand')}</span>
               {appMode === 'worker' && (
-                <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
                   {t('worker')}
                 </span>
               )}
               {appMode === 'admin' && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                   {t('owner')}
                 </span>
               )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 {t('live')}
               </span>
             </div>
 
-            {/* Mobile Language + Date & Refresh */}
-            <div className="flex items-center gap-1.5 lg:hidden">
+            {/* Mobile Language + Date & Refresh (wraps cleanly inside phone width) */}
+            <div className="flex items-center gap-1.5 lg:hidden ml-auto">
               <LanguageSwitcher compact />
               <input
                 type="date"
                 value={selectedDate || ''}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="w-24 rounded-full border border-black/[0.08] bg-slate-100/80 px-2 py-1 text-[10px] font-medium text-slate-700 focus:outline-none"
+                className="w-[108px] rounded-full border border-black/[0.08] bg-slate-100/80 px-2 py-1 text-[10px] font-medium text-slate-700 focus:outline-none"
               />
               <button
                 onClick={() => loadData()}

@@ -468,26 +468,19 @@ export function useI18n() {
 export function LanguageSwitcher({ compact = false }) {
   const { lang, setLang } = useI18n();
   return (
-    <div className="inline-flex items-center rounded-full bg-slate-200/75 p-0.5">
-      {LANG_OPTIONS.map((opt) => {
-        const active = lang === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            onClick={() => setLang(opt.id)}
-            className={`rounded-full font-semibold transition ${
-              compact ? 'px-2.5 py-1 text-[10px]' : 'px-3 py-1 text-[11px]'
-            } ${
-              active
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
-    </div>
+    <select
+      aria-label="Language"
+      value={lang}
+      onChange={(e) => setLang(e.target.value)}
+      className={`rounded-full border border-black/[0.08] bg-white font-semibold text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none ${
+        compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+      }`}
+    >
+      {LANG_OPTIONS.map((opt) => (
+        <option key={opt.id} value={opt.id}>
+          {opt.full}
+        </option>
+      ))}
+    </select>
   );
 }
