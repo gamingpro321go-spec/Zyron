@@ -7,7 +7,11 @@ export default function OwnerSignIn({ onSuccess }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const bioEnabled = localStorage.getItem('zyron_admin_bio') !== '0';
-  const hasNativeBio = typeof window !== 'undefined' && Boolean(window.ZyronBio);
+  const hasNativeBio = Boolean(
+    typeof window !== 'undefined' &&
+      window.ZyronBio &&
+      (typeof window.ZyronBio.isAvailable !== 'function' || window.ZyronBio.isAvailable())
+  );
 
   function triggerBiometric() {
     if (!window.ZyronBio) {

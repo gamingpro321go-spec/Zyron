@@ -101,13 +101,19 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
 
   const selectedVehicle = vehicles.find((v) => v.id === Number(selectedVehicleId));
 
-  // Auto-trigger Fingerprint on Sign-In screen if already registered on this phone
+  const hasWorkingBio = Boolean(
+    typeof window !== 'undefined' &&
+      window.ZyronBio &&
+      (typeof window.ZyronBio.isAvailable !== 'function' || window.ZyronBio.isAvailable())
+  );
+
+  // Auto-trigger Fingerprint on Sign-In screen only if hardware is supported and registered
   React.useEffect(() => {
-    if (!activeWorker && !welcomeWorker && !showBioEnrollPrompt && bioWorkerId && window.ZyronBio) {
+    if (!activeWorker && !welcomeWorker && !showBioEnrollPrompt && bioWorkerId && hasWorkingBio) {
       const t = setTimeout(() => triggerWorkerBiometric(), 350);
       return () => clearTimeout(t);
     }
-  }, [activeWorker, welcomeWorker, showBioEnrollPrompt, bioWorkerId]);
+  }, [activeWorker, welcomeWorker, showBioEnrollPrompt, bioWorkerId, hasWorkingBio]);
 
   function enrollWorkerFingerprint(workerObj) {
     if (!window.ZyronBio) {
@@ -200,7 +206,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         setWelcomeWorker(candidate);
         setTimeout(() => {
           setWelcomeWorker(null);
-          if (bioWorkerId !== candidate.id && window.ZyronBio) {
+          if (bioWorkerId !== candidate.id && hasWorkingBio) {
             setShowBioEnrollPrompt(candidate);
             setTimeout(() => enrollWorkerFingerprint(candidate), 250);
           } else {
@@ -506,18 +512,24 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
                 {d}
               </button>
             ))}
-            <button
-              type="button"
-              onClick={triggerWorkerBiometric}
-              title="Unlock with Fingerprint"
-              className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
-                bioWorkerId
-                  ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
-                  : 'bg-[#F5F5F7] text-slate-400'
-              }`}
-            >
-              <Fingerprint className="h-6 w-6" />
-            </button>
+            {hasWorkingBio ? (
+              <button
+                type="button"
+                onClick={triggerWorkerBiometric}
+                title="Unlock with Fingerprint"
+                className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
+                  bioWorkerId
+                    ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                    : 'bg-[#F5F5F7] text-slate-400'
+                }`}
+              >
+                <Fingerprint className="h-6 w-6" />
+              </button>
+            ) : (
+              <div className="mx-auto flex h-14 w-14 items-center justify-center text-slate-300">
+                <Lock className="h-4 w-4" />
+              </div>
+            )}
             <button
               type="button"
               disabled={lockSecsLeft > 0}
