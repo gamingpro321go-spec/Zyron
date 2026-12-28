@@ -167,6 +167,18 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
     alarmRinging,
   ]);
 
+  // Sync Native Android Background AlarmManager whenever settings or today's submission changes
+  React.useEffect(() => {
+    if (typeof window !== 'undefined' && window.ZyronAlarm && typeof window.ZyronAlarm.syncAlarm === 'function') {
+      const enabled = Boolean(activeWorker) && appSettings.alarm_enabled !== 0 && appSettings.alarm_enabled !== false;
+      const targetTime = appSettings.alarm_time || '19:00';
+      const snoozeMins = Number(appSettings.alarm_snooze_mins) || 15;
+      try {
+        window.ZyronAlarm.syncAlarm(enabled, targetTime, snoozeMins, Boolean(hasSubmittedInWindow));
+      } catch {}
+    }
+  }, [activeWorker, appSettings.alarm_enabled, appSettings.alarm_time, appSettings.alarm_snooze_mins, hasSubmittedInWindow]);
+
   // Safety auto-snooze after 45s so sound never loops indefinitely
   React.useEffect(() => {
     if (!alarmRinging) return;
