@@ -13,9 +13,14 @@ import {
   CheckCircle2,
   AlertTriangle,
   Fingerprint,
+  BellRing,
+  Volume2,
+  Square,
+  Upload,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { playAlarmSound, stopAlarmSound } from '../alarmSound';
 
 const SECTIONS = [
   { id: 'staff', labelKey: 'sec_staff', icon: Users },
@@ -33,10 +38,46 @@ export default function ManagePage({ data, onRefresh, notify }) {
     workerRoster = [],
     workstationAssets = [],
     serviceWarranties = [],
+    appSettings = {},
     selectedDate,
   } = data;
 
   const [section, setSection] = useState('staff');
+  const [alarmForm, setAlarmForm] = useState({
+    alarm_enabled: appSettings.alarm_enabled !== 0,
+    alarm_time: appSettings.alarm_time || '19:00',
+    alarm_window_start: appSettings.alarm_window_start || '18:00',
+    alarm_snooze_mins: appSettings.alarm_snooze_mins || 15,
+    alarm_sound_data: appSettings.alarm_sound_data || '',
+  });
+  const [testingSound, setTestingSound] = useState(false);
+
+  async function handleSoundUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      notify('Please choose an audio file under 2 MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setAlarmForm((prev) => ({ ...prev, alarm_sound_data: reader.result }));
+      notify('Custom alarm sound loaded — tap Save Settings', 'success');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  }
+
+  async function handleSaveAlarmSettings(e) {
+    e.preventDefault();
+    try {
+      await api.updateSettings(alarmForm);
+      notify('Daily Worker Alarm settings saved!', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
   const [adminBioEnabled, setAdminBioEnabled] = useState(
     () => localStorage.getItem('zyron_admin_bio') !== '0'
   );
@@ -225,6 +266,112 @@ export default function ManagePage({ data, onRefresh, notify }) {
           })}
         </div>
       </div>
+
+      {/* Global Daily Worker Alarm Settings */}
+      <form onSubmit={handleSaveAlarmSettings} className="apple-card rounded-3xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+              <BellRing className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Daily Worker Submission Alarm</h3>
+              <p className="text-xs text-slate-500">
+                Rings loudly on Worker phones if no work is submitted before alarm time (snoozes every 15m).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAlarmForm((p) => ({ ...p, alarm_enabled: !p.alarm_enabled }))}
+            className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              alarmForm.alarm_enabled
+                ? 'bg-emerald-100 text-emerald-700'
+                : 'bg-slate-200 text-slate-600'
+            }`}
+          >
+            Alarm: {alarmForm.alarm_enabled ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-500">Window Start (From)</label>
+            <input
+              type="time"
+              value={alarmForm.alarm_window_start}
+              onChange={(e) => setAlarmForm({ ...alarmForm, alarm_window_start: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-slate-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-500">Alarm Time (Sharp)</label>
+            <input
+              type="time"
+              value={alarmForm.alarm_time}
+              onChange={(e) => setAlarmForm({ ...alarmForm, alarm_time: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-slate-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-500">Snooze Repeat (Mins)</label>
+            <input
+              type="number"
+              min="1"
+              max="60"
+              value={alarmForm.alarm_snooze_mins}
+              onChange={(e) => setAlarmForm({ ...alarmForm, alarm_snooze_mins: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-slate-900"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-slate-500">Alarm Sound</label>
+            <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200/70">
+              <Upload className="h-3.5 w-3.5 text-blue-600" />
+              {alarmForm.alarm_sound_data ? 'Custom Sound ✓' : 'Upload Audio'}
+              <input type="file" accept="audio/*" onChange={handleSoundUpload} className="hidden" />
+            </label>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (testingSound) {
+                stopAlarmSound();
+                setTestingSound(false);
+              } else {
+                playAlarmSound(alarmForm.alarm_sound_data);
+                setTestingSound(true);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold ${
+              testingSound ? 'bg-rose-600 text-white' : 'bg-[#F5F5F7] text-slate-800'
+            }`}
+          >
+            {testingSound ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            {testingSound ? 'Stop Sound' : 'Test Alarm Sound'}
+          </button>
+
+          {alarmForm.alarm_sound_data && (
+            <button
+              type="button"
+              onClick={() => setAlarmForm({ ...alarmForm, alarm_sound_data: '' })}
+              className="rounded-full bg-[#F5F5F7] px-3.5 py-2 text-xs font-medium text-slate-600"
+            >
+              Use Default Siren
+            </button>
+          )}
+
+          <button
+            type="submit"
+            className="ml-auto rounded-full bg-slate-900 px-5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Save Alarm Settings
+          </button>
+        </div>
+      </form>
 
       {/* SECTION 1: STAFF & ATTENDANCE */}
       {section === 'staff' && (

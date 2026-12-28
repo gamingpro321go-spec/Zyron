@@ -63,6 +63,7 @@ app.get('/api/bootstrap', async (req, res) => {
       { data: workstationAssets = [] },
       { data: rawWarranties = [] },
       { data: rawAssigned = [] },
+      { data: rawSettings = [] },
     ] = await Promise.all([
       supabase.from('workers').select('*').order('id'),
       supabase.from('vehicles').select('*').order('bay_number'),
@@ -78,6 +79,7 @@ app.get('/api/bootstrap', async (req, res) => {
       supabase.from('workstation_assets').select('*').order('bay_number'),
       supabase.from('service_warranties').select('*').order('id', { ascending: false }),
       supabase.from('assigned_works').select('*').eq('work_date', date).order('id', { ascending: false }),
+      supabase.from('app_settings').select('*').eq('id', 1),
     ]);
 
     const wMap = Object.fromEntries(workers.map((w) => [w.id, w]));
@@ -153,6 +155,15 @@ app.get('/api/bootstrap', async (req, res) => {
       })(),
     }));
 
+    const appSettings = rawSettings?.[0] || {
+      id: 1,
+      alarm_enabled: 1,
+      alarm_time: '19:00',
+      alarm_window_start: '18:00',
+      alarm_snooze_mins: 15,
+      alarm_sound_data: '',
+    };
+
     res.json({
       today: getTodayISO(),
       selectedDate: date,
@@ -171,6 +182,7 @@ app.get('/api/bootstrap', async (req, res) => {
       workstationAssets,
       serviceWarranties,
       assignedWorks,
+      appSettings,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -554,6 +566,21 @@ app.get('/api/export/finance', async (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="zyron-finance-${getTodayISO()}.csv"`);
   res.send(lines.join('\n'));
+});
+
+app.patch('/api/settings', async (req, res) => {
+  const supabase = getSupabase();
+  const payload = {
+    id: 1,
+    alarm_enabled: req.body.alarm_enabled !== undefined ? (req.body.alarm_enabled ? 1 : 0) : 1,
+    alarm_time: req.body.alarm_time || '19:00',
+    alarm_window_start: req.body.alarm_window_start || '18:00',
+    alarm_snooze_mins: Number(req.body.alarm_snooze_mins) || 15,
+    alarm_sound_data: req.body.alarm_sound_data !== undefined ? req.body.alarm_sound_data : '',
+  };
+  const { data, error } = await supabase.from('app_settings').upsert(payload).select().single();
+  if (error) return res.status(400).json({ error: error.message });
+  res.json(data);
 });
 
 export default app;

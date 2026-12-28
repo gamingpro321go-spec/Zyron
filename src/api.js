@@ -33,6 +33,7 @@ export const api = {
   createAssignedWork: (data) => request('/assigned-works', { method: 'POST', body: JSON.stringify(data) }),
   updateAssignedWork: (id, data) => request(`/assigned-works/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteAssignedWork: (id) => request(`/assigned-works/${id}`, { method: 'DELETE' }),
+  updateSettings: (data) => request('/settings', { method: 'PATCH', body: JSON.stringify(data) }),
   // Vehicles
   createVehicle: (data) => request('/vehicles', { method: 'POST', body: JSON.stringify(data) }),
   updateVehicle: (id, data) => request(`/vehicles/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),

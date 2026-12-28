@@ -16,9 +16,11 @@ import {
   Send,
   Delete,
   Fingerprint,
+  BellRing,
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n, LanguageSwitcher } from '../i18n';
+import { playAlarmSound, stopAlarmSound } from '../alarmSound';
 
 function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
   return new Promise((resolve, reject) => {
@@ -44,7 +46,7 @@ function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
 
 export default function WorkerPortal({ data, onRefresh, notify }) {
   const { t } = useI18n();
-  const { workers, vehicles, workLogs, assignedWorks = [], selectedDate } = data;
+  const { workers, vehicles, workLogs, assignedWorks = [], appSettings = {}, selectedDate } = data;
 
   const [signedInWorkerId, setSignedInWorkerId] = useState(() => {
     const saved = sessionStorage.getItem('zyron_worker_id');
@@ -59,6 +61,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   const [lockSecsLeft, setLockSecsLeft] = useState(0);
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [ownerOverridePin, setOwnerOverridePin] = useState('');
+  const [alarmRinging, setAlarmRinging] = useState(false);
   const [bioWorkerId, setBioWorkerId] = useState(() => {
     const saved = localStorage.getItem('zyron_worker_bio_id');
     return saved ? Number(saved) : null;
@@ -102,6 +105,76 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   );
 
   const selectedVehicle = vehicles.find((v) => v.id === Number(selectedVehicleId));
+
+  // Daily 7:00 PM Submission Alarm + 15-min Auto-Snooze (Loop-Safe)
+  const hasSubmittedInWindow = useMemo(() => {
+    if (!activeWorker) return false;
+    const winStart = appSettings.alarm_window_start || '18:00';
+    return myLogs.some((l) => {
+      const hhmm = (l.created_at || '').slice(11, 16);
+      return hhmm >= winStart;
+    });
+  }, [activeWorker, myLogs, appSettings.alarm_window_start]);
+
+  function snoozeWorkerAlarm() {
+    stopAlarmSound();
+    setAlarmRinging(false);
+    if (!activeWorker) return;
+    const mins = Number(appSettings.alarm_snooze_mins) || 15;
+    const key = `zyron_alarm_snooze_${data.today}_${activeWorker.id}`;
+    localStorage.setItem(key, String(Date.now() + mins * 60 * 1000));
+  }
+
+  React.useEffect(() => {
+    if (!activeWorker) {
+      stopAlarmSound();
+      setAlarmRinging(false);
+      return;
+    }
+    const enabled = appSettings.alarm_enabled !== 0 && appSettings.alarm_enabled !== false;
+    if (!enabled || hasSubmittedInWindow) {
+      stopAlarmSound();
+      setAlarmRinging(false);
+      return;
+    }
+
+    const checkAlarm = () => {
+      const now = new Date();
+      const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const targetTime = appSettings.alarm_time || '19:00';
+      if (nowHHMM < targetTime) return;
+
+      const key = `zyron_alarm_snooze_${data.today}_${activeWorker.id}`;
+      const snoozeUntil = Number(localStorage.getItem(key) || '0');
+      if (Date.now() < snoozeUntil) return;
+
+      if (!alarmRinging) {
+        setAlarmRinging(true);
+        playAlarmSound(appSettings.alarm_sound_data || '');
+      }
+    };
+
+    checkAlarm();
+    const iv = setInterval(checkAlarm, 10000);
+    return () => clearInterval(iv);
+  }, [
+    activeWorker,
+    hasSubmittedInWindow,
+    appSettings.alarm_enabled,
+    appSettings.alarm_time,
+    appSettings.alarm_sound_data,
+    data.today,
+    alarmRinging,
+  ]);
+
+  // Safety auto-snooze after 45s so sound never loops indefinitely
+  React.useEffect(() => {
+    if (!alarmRinging) return;
+    const tmr = setTimeout(() => {
+      snoozeWorkerAlarm();
+    }, 45000);
+    return () => clearTimeout(tmr);
+  }, [alarmRinging]);
 
   const hasWorkingBio = Boolean(
     typeof window !== 'undefined' &&
@@ -918,6 +991,39 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {/* Daily 7:00 PM Alarm Overlay */}
+      {alarmRinging && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-rose-950/85 p-5 backdrop-blur-md">
+          <div className="w-full max-w-sm rounded-[36px] bg-white p-7 text-center shadow-2xl space-y-5">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-100 text-rose-600 animate-bounce">
+              <BellRing className="h-9 w-9" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-rose-600">
+                Daily Reminder ({appSettings.alarm_time || '19:00'})
+              </div>
+              <h3 className="text-xl font-bold text-slate-900">Submit Today&apos;s Work!</h3>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                You have not submitted your work between {appSettings.alarm_window_start || '18:00'} and {appSettings.alarm_time || '19:00'}. Please send your voice/photo update now.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={snoozeWorkerAlarm}
+              className="w-full rounded-2xl bg-blue-600 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              Submit Work Now
+            </button>
+            <button
+              type="button"
+              onClick={snoozeWorkerAlarm}
+              className="w-full rounded-2xl bg-[#F5F5F7] py-3 text-xs font-semibold text-slate-700"
+            >
+              Snooze {appSettings.alarm_snooze_mins || 15} mins
+            </button>
+          </div>
         </div>
       )}
     </div>

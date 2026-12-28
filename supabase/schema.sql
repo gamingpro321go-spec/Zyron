@@ -173,3 +173,16 @@ CREATE TABLE IF NOT EXISTS assigned_works (
   created_at TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI:SS')
 );
 
+CREATE TABLE IF NOT EXISTS app_settings (
+  id BIGINT PRIMARY KEY DEFAULT 1,
+  alarm_enabled INTEGER NOT NULL DEFAULT 1,
+  alarm_time TEXT NOT NULL DEFAULT '19:00',
+  alarm_window_start TEXT NOT NULL DEFAULT '18:00',
+  alarm_snooze_mins INTEGER NOT NULL DEFAULT 15,
+  alarm_sound_data TEXT DEFAULT ''
+);
+
+INSERT INTO app_settings (id, alarm_enabled, alarm_time, alarm_window_start, alarm_snooze_mins, alarm_sound_data)
+VALUES (1, 1, '19:00', '18:00', 15, '')
+ON CONFLICT (id) DO NOTHING;
+
