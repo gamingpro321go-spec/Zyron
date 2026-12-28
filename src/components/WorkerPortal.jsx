@@ -61,6 +61,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
     const saved = localStorage.getItem('zyron_worker_bio_id');
     return saved ? Number(saved) : null;
   });
+  const [showBioEnrollPrompt, setShowBioEnrollPrompt] = useState(null); // worker object awaiting first fingerprint registration
 
   const activeWorker = useMemo(
     () => workers.find((w) => w.id === Number(signedInWorkerId)) || null,
@@ -100,9 +101,44 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
 
   const selectedVehicle = vehicles.find((v) => v.id === Number(selectedVehicleId));
 
+  // Auto-trigger Fingerprint on Sign-In screen if already registered on this phone
+  React.useEffect(() => {
+    if (!activeWorker && !welcomeWorker && !showBioEnrollPrompt && bioWorkerId && window.ZyronBio) {
+      const t = setTimeout(() => triggerWorkerBiometric(), 350);
+      return () => clearTimeout(t);
+    }
+  }, [activeWorker, welcomeWorker, showBioEnrollPrompt, bioWorkerId]);
+
+  function enrollWorkerFingerprint(workerObj) {
+    if (!window.ZyronBio) {
+      // Browser fallback
+      setShowBioEnrollPrompt(null);
+      setSignedInWorkerId(workerObj.id);
+      return;
+    }
+    window.__onZyronBioError = (msg) => {
+      setPinError(msg || 'Fingerprint setup cancelled');
+    };
+    window.__onZyronBioResult = (ok) => {
+      if (ok) {
+        localStorage.setItem('zyron_worker_bio_id', String(workerObj.id));
+        setBioWorkerId(workerObj.id);
+        setShowBioEnrollPrompt(null);
+        setSignedInWorkerId(workerObj.id);
+        notify(`Fingerprint permanently linked to ${workerObj.name}!`, 'success');
+      } else {
+        notify('Scan cancelled — you can enable it anytime from the top bar', 'error');
+      }
+    };
+    window.ZyronBio.authenticate(
+      `Register Fingerprint`,
+      `Scan your finger to permanently link ${workerObj.name}`
+    );
+  }
+
   function triggerWorkerBiometric() {
     if (!bioWorkerId) {
-      setPinError('Sign in with PIN once, then turn ON Fingerprint');
+      setPinError('Enter your PIN first to register your fingerprint');
       return;
     }
     const candidate = workers.find((w) => w.id === Number(bioWorkerId));
@@ -114,6 +150,9 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
       setPinError('Fingerprint available in Zyron Android app');
       return;
     }
+    window.__onZyronBioError = (msg) => {
+      setPinError(msg || 'Fingerprint unavailable');
+    };
     window.__onZyronBioResult = (ok) => {
       if (ok) {
         sessionStorage.setItem('zyron_worker_id', String(candidate.id));
@@ -124,9 +163,9 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         setTimeout(() => {
           setWelcomeWorker(null);
           setSignedInWorkerId(candidate.id);
-        }, 1500);
+        }, 1200);
       } else {
-        setPinError('Fingerprint not recognized');
+        setPinError('Fingerprint not recognized — use PIN');
       }
     };
     window.ZyronBio.authenticate('Zyron Worker', `Verify fingerprint for ${candidate.name}`);
@@ -161,8 +200,13 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         setWelcomeWorker(candidate);
         setTimeout(() => {
           setWelcomeWorker(null);
-          setSignedInWorkerId(candidate.id);
-        }, 1500);
+          if (bioWorkerId !== candidate.id && window.ZyronBio) {
+            setShowBioEnrollPrompt(candidate);
+            setTimeout(() => enrollWorkerFingerprint(candidate), 250);
+          } else {
+            setSignedInWorkerId(candidate.id);
+          }
+        }, 1300);
       } else {
         const nextAttempts = wrongAttempts + 1;
         setWrongAttempts(nextAttempts);
@@ -341,6 +385,48 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
     await api.deleteWorkLog(id);
     notify('Removed', 'success');
     await onRefresh();
+  }
+
+  // First-Time Fingerprint Registration Screen (Immediately after first PIN login)
+  if (showBioEnrollPrompt) {
+    return (
+      <div className="mx-auto max-w-sm pt-8 pb-6">
+        <div className="rounded-[36px] border border-black/[0.06] bg-white/95 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl text-center space-y-5">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-blue-50 text-blue-600">
+            <Fingerprint className="h-9 w-9" />
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.24em] text-blue-600">
+              One-Time Setup
+            </div>
+            <h2 className="text-xl font-semibold text-slate-900">
+              Register Your Fingerprint
+            </h2>
+            <p className="text-xs text-slate-500">
+              Link your fingerprint permanently to <span className="font-semibold text-slate-800">{showBioEnrollPrompt.name}</span> on this phone for instant login next time.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => enrollWorkerFingerprint(showBioEnrollPrompt)}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+          >
+            <Fingerprint className="h-5 w-5" /> Scan Fingerprint Now
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const w = showBioEnrollPrompt;
+              setShowBioEnrollPrompt(null);
+              setSignedInWorkerId(w.id);
+            }}
+            className="w-full py-2 text-xs font-medium text-slate-400 hover:text-slate-600"
+          >
+            Skip for now
+          </button>
+        </div>
+      </div>
+    );
   }
 
   // Luxury Welcome Splash after PIN match
