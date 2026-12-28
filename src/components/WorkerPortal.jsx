@@ -112,14 +112,24 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   const selectedVehicle = vehicles.find((v) => v.id === Number(selectedVehicleId));
 
   // Daily 7:00 PM Submission Alarm + 15-min Auto-Snooze (Loop-Safe)
+  const localToday = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+
+  const [justSubmittedToday, setJustSubmittedToday] = useState(false);
+
   const hasSubmittedInWindow = useMemo(() => {
     if (!activeWorker) return false;
+    if (justSubmittedToday) return true;
+    const localKey = `zyron_submitted_${localToday}_${activeWorker.id}`;
+    if (localStorage.getItem(localKey) === '1') return true;
     const winStart = appSettings.alarm_window_start || '18:00';
     return myLogs.some((l) => {
       const hhmm = (l.created_at || '').slice(11, 16);
       return hhmm >= winStart;
     });
-  }, [activeWorker, myLogs, appSettings.alarm_window_start]);
+  }, [activeWorker, myLogs, appSettings.alarm_window_start, justSubmittedToday, localToday]);
 
   function snoozeWorkerAlarm() {
     stopAlarmSound();
@@ -493,6 +503,19 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             voice_note_data: voiceSegments[i],
           });
         }
+      }
+
+      // Immediately mark today's work submitted & cancel any pending 15-min snooze alarm!
+      localStorage.setItem(`zyron_submitted_${localToday}_${activeWorker.id}`, '1');
+      localStorage.removeItem(`zyron_alarm_snooze_${data.today}_${activeWorker.id}`);
+      localStorage.removeItem(`zyron_alarm_snooze_${localToday}_${activeWorker.id}`);
+      setJustSubmittedToday(true);
+      stopAlarmSound();
+      setAlarmRinging(false);
+      if (window.ZyronAlarm && typeof window.ZyronAlarm.syncAlarm === 'function') {
+        try {
+          window.ZyronAlarm.syncAlarm(false, appSettings.alarm_time || '19:00', Number(appSettings.alarm_snooze_mins) || 15, true, lang || 'en');
+        } catch {}
       }
 
       setJustLoggedBanner(`Sent for ${selectedVehicle?.bay_number} (${selectedVehicle?.plate_number})`);
