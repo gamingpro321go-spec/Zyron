@@ -245,6 +245,37 @@ app.patch('/api/vehicles/:id', async (req, res) => {
   res.json(data);
 });
 
+app.delete('/api/vehicles/:id', async (req, res) => {
+  const supabase = getSupabase();
+  await supabase.from('vehicles').delete().eq('id', Number(req.params.id));
+  res.json({ deleted: true });
+});
+
+app.post('/api/admin/clear-all', async (req, res) => {
+  if (req.body?.pin !== '0000') return res.status(403).json({ error: 'Unauthorized' });
+  const supabase = getSupabase();
+  const tables = [
+    'assigned_works',
+    'service_warranties',
+    'workstation_assets',
+    'worker_roster',
+    'worker_payouts',
+    'finance_audit_trail',
+    'finance_transactions',
+    'call_logs',
+    'broadcasts',
+    'cameras',
+    'shifts',
+    'work_logs',
+    'vehicles',
+    'workers',
+  ];
+  for (const t of tables) {
+    await supabase.from(t).delete().gt('id', 0);
+  }
+  res.json({ cleared: true });
+});
+
 // Work Logs
 app.post('/api/work-logs', async (req, res) => {
   const supabase = getSupabase();

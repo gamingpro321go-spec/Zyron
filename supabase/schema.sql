@@ -173,32 +173,3 @@ CREATE TABLE IF NOT EXISTS assigned_works (
   created_at TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI:SS')
 );
 
--- Seed initial workers if empty
-INSERT INTO workers (name, role, phone, pin, shift_status, daily_target, avatar_color)
-SELECT 'Arjun Kumar', 'Lead Detailer & Dusting', '+91 98401 22101', '1111', 'clocked_in', 7, 'amber'
-WHERE NOT EXISTS (SELECT 1 FROM workers);
-
-INSERT INTO workers (name, role, phone, pin, shift_status, daily_target, avatar_color)
-SELECT 'Vikram Singh', 'Exterior & Pressure Wash', '+91 98401 22102', '2222', 'clocked_in', 6, 'cyan'
-WHERE (SELECT COUNT(*) FROM workers) = 1;
-
-INSERT INTO workers (name, role, phone, pin, shift_status, daily_target, avatar_color)
-SELECT 'Ravi Patel', 'Interior & Vacuum Tech', '+91 98401 22103', '3333', 'clocked_in', 6, 'emerald'
-WHERE (SELECT COUNT(*) FROM workers) = 2;
-
-INSERT INTO workers (name, role, phone, pin, shift_status, daily_target, avatar_color)
-SELECT 'Suresh Nair', 'Polishing & Buffer Tech', '+91 98401 22104', '4444', 'on_break', 5, 'violet'
-WHERE (SELECT COUNT(*) FROM workers) = 3;
-
--- Seed initial vehicles if empty
-INSERT INTO vehicles (plate_number, model, owner_name, owner_phone, bay_number, status, priority, check_in_date, notes)
-SELECT 'KA-01-MJ-4821', 'Toyota Fortuner Legender', 'Rajesh Sharma', '+91 99001 45120', 'Bay 1', 'in_progress', 'urgent', current_date::text, 'Full dust removal'
-WHERE NOT EXISTS (SELECT 1 FROM vehicles);
-
-INSERT INTO vehicles (plate_number, model, owner_name, owner_phone, bay_number, status, priority, check_in_date, notes)
-SELECT 'KA-05-NB-9014', 'Mahindra XUV700 AX7', 'Ananya Reddy', '+91 99001 88210', 'Bay 2', 'in_progress', 'normal', current_date::text, 'Heavy dust on chassis'
-WHERE (SELECT COUNT(*) FROM vehicles) = 1;
-
-INSERT INTO vehicles (plate_number, model, owner_name, owner_phone, bay_number, status, priority, check_in_date, notes)
-SELECT 'KA-03-HK-1172', 'Hyundai Creta SX', 'Karthik Menon', '+91 99002 33419', 'Bay 3', 'completed', 'normal', current_date::text, 'Ready for pickup'
-WHERE (SELECT COUNT(*) FROM vehicles) = 2;
