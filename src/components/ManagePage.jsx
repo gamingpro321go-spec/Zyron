@@ -38,11 +38,15 @@ export default function ManagePage({ data, onRefresh, notify }) {
     workerRoster = [],
     workstationAssets = [],
     serviceWarranties = [],
+    assignedWorks = [],
     appSettings = {},
     selectedDate,
   } = data;
 
   const [section, setSection] = useState('staff');
+  const [quickAssignWorkerId, setQuickAssignWorkerId] = useState(null);
+  const [quickAssignTitle, setQuickAssignTitle] = useState('');
+  const [quickAssignVehicleId, setQuickAssignVehicleId] = useState('');
   const [alarmForm, setAlarmForm] = useState({
     alarm_enabled: appSettings.alarm_enabled !== 0,
     alarm_time: appSettings.alarm_time || '19:00',
@@ -589,57 +593,100 @@ export default function ManagePage({ data, onRefresh, notify }) {
         </div>
       )}
 
-      {/* SECTION 3: ROSTER & BAYS */}
+      {/* SECTION 3: ROSTER & INWARD ASSIGN WORK (No time/bay clutter) */}
       {section === 'roster' && (
         <div className="apple-card rounded-3xl p-5 space-y-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">Daily Roster & Bay Assignment</h3>
-            <p className="text-xs text-slate-500">Assign workers to bays, shift hours, or mark day off.</p>
+            <h3 className="text-sm font-semibold text-slate-900">Roster & Inward Work Assignment</h3>
+            <p className="text-xs text-slate-500">Toggle duty status or assign work directly for {selectedDate}.</p>
           </div>
           <div className="space-y-3">
-            {workerRoster.map((r) => (
-              <div
-                key={r.id}
-                className="flex flex-col gap-3 rounded-2xl bg-[#F5F5F7] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <div className="text-sm font-semibold text-slate-900">{r.worker_name}</div>
-                  <div className="text-xs text-slate-500">{r.worker_role}</div>
+            {workerRoster.map((r) => {
+              const count = assignedWorks.filter((a) => a.worker_id === r.worker_id && a.status !== 'completed').length;
+              const isAssigning = quickAssignWorkerId === r.worker_id;
+              return (
+                <div key={r.id} className="rounded-2xl bg-[#F5F5F7] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{r.worker_name}</div>
+                      <div className="text-xs text-slate-500">
+                        {r.worker_role} {count > 0 ? `• ${count} assigned` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateRoster(r.id, { is_off: !r.is_off })}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                          r.is_off ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {r.is_off ? 'Day Off' : 'On Duty'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickAssignWorkerId(isAssigning ? null : r.worker_id);
+                          setQuickAssignTitle('');
+                          setQuickAssignVehicleId('');
+                        }}
+                        className="rounded-full bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                      >
+                        {isAssigning ? 'Close' : '+ Assign Work'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isAssigning && (
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!quickAssignTitle.trim()) return;
+                        await api.createAssignedWork({
+                          worker_id: r.worker_id,
+                          vehicle_id: quickAssignVehicleId || null,
+                          work_date: selectedDate,
+                          title: quickAssignTitle.trim(),
+                        });
+                        setQuickAssignTitle('');
+                        setQuickAssignVehicleId('');
+                        setQuickAssignWorkerId(null);
+                        notify(`Work assigned to ${r.worker_name}`, 'success');
+                        await onRefresh();
+                      }}
+                      className="grid grid-cols-1 gap-2 sm:grid-cols-3 border-t border-black/[0.06] pt-3"
+                    >
+                      <select
+                        value={quickAssignVehicleId}
+                        onChange={(e) => setQuickAssignVehicleId(e.target.value)}
+                        className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                      >
+                        <option value="">General / Any Vehicle</option>
+                        {vehicles.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.bay_number} — {v.plate_number}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Work instruction *"
+                        value={quickAssignTitle}
+                        onChange={(e) => setQuickAssignTitle(e.target.value)}
+                        className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                        required
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white"
+                      >
+                        Send to {r.worker_name.split(' ')[0]}
+                      </button>
+                    </form>
+                  )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    value={r.assigned_bay}
-                    onChange={(e) => handleUpdateRoster(r.id, { assigned_bay: e.target.value })}
-                    className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
-                  >
-                    {['Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'All Bays'].map((b) => (
-                      <option key={b} value={b}>{b}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="time"
-                    value={r.shift_start}
-                    onChange={(e) => handleUpdateRoster(r.id, { shift_start: e.target.value })}
-                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
-                  />
-                  <span className="text-xs text-slate-400">to</span>
-                  <input
-                    type="time"
-                    value={r.shift_end}
-                    onChange={(e) => handleUpdateRoster(r.id, { shift_end: e.target.value })}
-                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
-                  />
-                  <button
-                    onClick={() => handleUpdateRoster(r.id, { is_off: !r.is_off })}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      r.is_off ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
-                    }`}
-                  >
-                    {r.is_off ? 'Day Off' : 'On Duty'}
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import AudioPlayerWithStop from './AudioPlayerWithStop';
 
 export default function ReviewTodayPage({ data, onBack }) {
   const { t } = useI18n();
@@ -112,7 +113,7 @@ export default function ReviewTodayPage({ data, onBack }) {
                         <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
                           <Volume2 className="h-3.5 w-3.5 text-blue-600" /> Voice Recording
                         </div>
-                        <audio controls src={log.voice_note_data} className="h-9 w-full" />
+                        <AudioPlayerWithStop src={log.voice_note_data} label={t('voice_recording')} />
                       </div>
                     )}
                     {log.photo_data && (

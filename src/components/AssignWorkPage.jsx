@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import AudioPlayerWithStop from './AudioPlayerWithStop';
 
 function compressImage(file, maxWidth = 1024, quality = 0.75) {
   return new Promise((resolve, reject) => {
@@ -224,17 +225,16 @@ export default function AssignWorkPage({ data, onRefresh, notify, onBack }) {
             </button>
 
             {voiceNoteData && (
-              <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F5F5F7] p-3">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <Volume2 className="h-4 w-4 text-blue-600 shrink-0" />
-                  <audio controls src={voiceNoteData} className="h-8 w-full" />
+              <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <AudioPlayerWithStop src={voiceNoteData} label="Voice Note" />
                 </div>
                 <button
                   type="button"
                   onClick={() => setVoiceNoteData('')}
-                  className="rounded-full bg-white p-1.5 text-slate-500"
+                  className="rounded-full bg-[#F5F5F7] p-2 text-slate-500"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             )}
@@ -358,7 +358,7 @@ export default function AssignWorkPage({ data, onRefresh, notify, onBack }) {
                       </button>
                     </div>
                   </div>
-                  {a.voice_note_data && <audio controls src={a.voice_note_data} className="h-8 w-full" />}
+                  {a.voice_note_data && <AudioPlayerWithStop src={a.voice_note_data} />}
                   {a.images?.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {a.images.map((img, i) => (

@@ -21,6 +21,7 @@ import {
 import { api } from '../api';
 import { useI18n, LanguageSwitcher } from '../i18n';
 import { playAlarmSound, stopAlarmSound } from '../alarmSound';
+import AudioPlayerWithStop from './AudioPlayerWithStop';
 
 function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
   return new Promise((resolve, reject) => {
@@ -62,6 +63,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   const [showSwitchModal, setShowSwitchModal] = useState(false);
   const [ownerOverridePin, setOwnerOverridePin] = useState('');
   const [alarmRinging, setAlarmRinging] = useState(false);
+  const [showAssignedModal, setShowAssignedModal] = useState(false);
   const [bioWorkerId, setBioWorkerId] = useState(() => {
     const saved = localStorage.getItem('zyron_worker_bio_id');
     return saved ? Number(saved) : null;
@@ -672,60 +674,30 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         </div>
       </div>
 
-      {/* Assigned Work from Owner (Voice & Images) */}
+      {/* Rectangular Assigned Work Card (ONLY shown when work is assigned; tap to open details) */}
       {myAssigned.length > 0 && (
-        <div className="apple-card rounded-3xl p-5 space-y-3 border-2 border-blue-500/20">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-blue-700">
-              {t('assigned_by_owner')} ({myAssigned.length})
-            </h3>
-            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700">
-              {t('new_badge')}
-            </span>
+        <button
+          type="button"
+          onClick={() => setShowAssignedModal(true)}
+          className="apple-card flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-blue-500/30 p-4 text-left transition hover:ring-2 hover:ring-blue-500/25"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-blue-700">
+                {t('assigned_by_owner')} ({myAssigned.length})
+              </span>
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                {t('new_badge')}
+              </span>
+            </div>
+            <div className="mt-0.5 truncate text-xs text-slate-500">
+              {myAssigned[0]?.title || 'Tap to view assigned work, voice & photos'}
+            </div>
           </div>
-          <div className="space-y-3">
-            {myAssigned.map((a) => (
-              <div key={a.id} className="rounded-2xl bg-[#F5F5F7] p-3.5 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    {a.plate_number && (
-                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800">
-                        {a.bay_number} • {a.plate_number}
-                      </span>
-                    )}
-                    <div className="mt-1 text-xs font-semibold text-slate-900">{a.title}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await api.updateAssignedWork(a.id, { status: 'completed' });
-                      notify('Marked assigned work Done!', 'success');
-                      await onRefresh();
-                    }}
-                    className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Done
-                  </button>
-                </div>
-                {a.voice_note_data && (
-                  <audio controls src={a.voice_note_data} className="h-8 w-full" />
-                )}
-                {a.images?.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {a.images.map((img, i) => (
-                      <img
-                        key={i}
-                        src={img}
-                        alt="Assigned"
-                        className="h-24 w-32 rounded-xl object-cover border border-black/[0.06]"
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+          <span className="shrink-0 rounded-full bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white">
+            Open →
+          </span>
+        </button>
       )}
 
       {/* MAIN SIMPLE WORK CARD: Tap Vehicle -> Record Voice -> Take Photo -> Done/Working -> Send */}
@@ -791,17 +763,16 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
           </button>
 
           {voiceNoteData && (
-            <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F5F5F7] p-3">
-              <div className="flex items-center gap-2 flex-1 min-w-0">
-                <Volume2 className="h-4 w-4 text-blue-600 shrink-0" />
-                <audio controls src={voiceNoteData} className="h-8 w-full" />
+            <div className="flex items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <AudioPlayerWithStop src={voiceNoteData} label="Recorded Voice" />
               </div>
               <button
                 type="button"
                 onClick={() => setVoiceNoteData('')}
-                className="rounded-full bg-white p-1.5 text-slate-500"
+                className="rounded-full bg-[#F5F5F7] p-2 text-slate-500"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
           )}
@@ -944,7 +915,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
                   </div>
                 </div>
                 {log.voice_note_data && (
-                  <audio controls src={log.voice_note_data} className="h-8 w-full" />
+                  <AudioPlayerWithStop src={log.voice_note_data} />
                 )}
                 {log.photo_data && (
                   <img
@@ -1005,6 +976,73 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
           </form>
         </div>
       )}
+      {/* Assigned Work Detail Modal */}
+      {showAssignedModal && (
+        <div
+          onClick={() => setShowAssignedModal(false)}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white p-5 sm:p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-blue-700">
+                {t('assigned_by_owner')} ({myAssigned.length})
+              </h3>
+              <button
+                onClick={() => setShowAssignedModal(false)}
+                className="rounded-full bg-[#F5F5F7] p-2 text-slate-500"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {myAssigned.map((a) => (
+                <div key={a.id} className="rounded-2xl bg-[#F5F5F7] p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      {a.plate_number && (
+                        <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800">
+                          {a.bay_number} • {a.plate_number}
+                        </span>
+                      )}
+                      <div className="mt-1 text-sm font-semibold text-slate-900">{a.title}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await api.updateAssignedWork(a.id, { status: 'completed' });
+                        notify('Marked assigned work Done!', 'success');
+                        if (myAssigned.length <= 1) setShowAssignedModal(false);
+                        await onRefresh();
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {t('done')}
+                    </button>
+                  </div>
+                  {a.voice_note_data && <AudioPlayerWithStop src={a.voice_note_data} />}
+                  {a.images?.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {a.images.map((img, i) => (
+                        <img
+                          key={i}
+                          src={img}
+                          alt="Assigned"
+                          className="h-24 w-32 rounded-xl object-cover border border-black/[0.06]"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Daily 7:00 PM Alarm Overlay */}
       {alarmRinging && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-rose-950/85 p-5 backdrop-blur-md">

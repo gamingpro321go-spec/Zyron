@@ -172,7 +172,28 @@ export default function App() {
     return () => clearInterval(iv);
   }, [loadData]);
 
+  const maxAllowedDate = useMemo(() => {
+    const baseStr = data?.today || new Date().toISOString().slice(0, 10);
+    if (appMode === 'worker') return baseStr;
+    const [y, m, d] = baseStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }, [data?.today, appMode]);
+
   function handleDateChange(newDate) {
+    if (!newDate) return;
+    if (newDate > maxAllowedDate) {
+      notify(
+        appMode === 'worker'
+          ? 'Future dates are blocked for workers'
+          : 'Admin can only view up to 1 day ahead',
+        'error'
+      );
+      setSelectedDate(maxAllowedDate);
+      loadData(maxAllowedDate);
+      return;
+    }
     setSelectedDate(newDate);
     loadData(newDate);
   }
@@ -218,6 +239,7 @@ export default function App() {
               <LanguageSwitcher compact />
               <input
                 type="date"
+                max={maxAllowedDate}
                 value={selectedDate || ''}
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="w-[108px] rounded-full border border-black/[0.08] bg-slate-100/80 px-2 py-1 text-[10px] font-medium text-slate-700 focus:outline-none"
@@ -278,6 +300,7 @@ export default function App() {
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               <input
                 type="date"
+                max={maxAllowedDate}
                 value={selectedDate || ''}
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none"

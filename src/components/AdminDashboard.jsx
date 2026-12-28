@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import AudioPlayerWithStop from './AudioPlayerWithStop';
 
 export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras, onOpenReview, onOpenAssign }) {
   const { t } = useI18n();
@@ -619,7 +620,9 @@ export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras,
                           />
                         )}
                         {log.voice_note_data && (
-                          <audio controls src={log.voice_note_data} className="mt-1.5 h-7 w-44" />
+                          <div className="mt-1.5 max-w-[220px]">
+                            <AudioPlayerWithStop src={log.voice_note_data} />
+                          </div>
                         )}
                       </td>
                       <td className="py-3 align-top">
