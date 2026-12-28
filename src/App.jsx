@@ -18,23 +18,25 @@ import ManagePage from './components/ManagePage';
 import ReviewTodayPage from './components/ReviewTodayPage';
 import AssignWorkPage from './components/AssignWorkPage';
 import OwnerSignIn from './components/OwnerSignIn';
+import { useI18n, LanguageSwitcher } from './i18n';
 
 const ALL_TABS = [
-  { id: 'worker', label: 'Worker', icon: Wrench },
-  { id: 'admin', label: 'Overview', icon: LayoutDashboard },
-  { id: 'cameras', label: 'Cameras', icon: Video },
-  { id: 'finance', label: 'Finance', icon: IndianRupee },
-  { id: 'manage', label: 'Manage', icon: SlidersHorizontal },
+  { id: 'worker', labelKey: 'worker', icon: Wrench },
+  { id: 'admin', labelKey: 'tab_overview', icon: LayoutDashboard },
+  { id: 'cameras', labelKey: 'tab_cameras', icon: Video },
+  { id: 'finance', labelKey: 'tab_finance', icon: IndianRupee },
+  { id: 'manage', labelKey: 'tab_manage', icon: SlidersHorizontal },
 ];
 
 const ADMIN_TABS = [
-  { id: 'admin', label: 'Overview', icon: LayoutDashboard },
-  { id: 'cameras', label: 'Cameras', icon: Video },
-  { id: 'finance', label: 'Finance', icon: IndianRupee },
-  { id: 'manage', label: 'Manage', icon: SlidersHorizontal },
+  { id: 'admin', labelKey: 'tab_overview', icon: LayoutDashboard },
+  { id: 'cameras', labelKey: 'tab_cameras', icon: Video },
+  { id: 'finance', labelKey: 'tab_finance', icon: IndianRupee },
+  { id: 'manage', labelKey: 'tab_manage', icon: SlidersHorizontal },
 ];
 
 export default function App() {
+  const { t } = useI18n();
   // Lock app mode if launched from ?tab=worker / ?mode=worker or ?tab=admin / ?mode=admin
   const appMode = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -194,30 +196,31 @@ export default function App() {
               >
                 <span className="text-sm font-bold tracking-tight">Z</span>
               </div>
-              <span className="text-lg font-semibold tracking-tight text-slate-900">Zyron</span>
+              <span className="text-lg font-semibold tracking-tight text-slate-900">{t('brand')}</span>
               {appMode === 'worker' && (
                 <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold text-blue-700">
-                  Worker
+                  {t('worker')}
                 </span>
               )}
               {appMode === 'admin' && (
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                  Owner
+                  {t('owner')}
                 </span>
               )}
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Live
+                {t('live')}
               </span>
             </div>
 
-            {/* Mobile Date & Refresh */}
+            {/* Mobile Language + Date & Refresh */}
             <div className="flex items-center gap-1.5 lg:hidden">
+              <LanguageSwitcher compact />
               <input
                 type="date"
                 value={selectedDate || ''}
                 onChange={(e) => handleDateChange(e.target.value)}
-                className="rounded-full border border-black/[0.08] bg-slate-100/80 px-2.5 py-1 text-xs font-medium text-slate-700 focus:outline-none"
+                className="w-24 rounded-full border border-black/[0.08] bg-slate-100/80 px-2 py-1 text-[10px] font-medium text-slate-700 focus:outline-none"
               />
               <button
                 onClick={() => loadData()}
@@ -247,29 +250,30 @@ export default function App() {
                 visibleTabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
               }`}
             >
-              {visibleTabs.map((t) => {
-                const Icon = t.icon;
-                const active = activeTab === t.id;
+              {visibleTabs.map((tItem) => {
+                const Icon = tItem.icon;
+                const active = activeTab === tItem.id;
                 return (
                   <button
-                    key={t.id}
-                    onClick={() => selectTab(t.id)}
-                    className={`inline-flex items-center justify-center gap-1 rounded-full px-2 py-1.5 text-[11px] font-semibold transition-all sm:px-4 sm:text-xs ${
+                    key={tItem.id}
+                    onClick={() => selectTab(tItem.id)}
+                    className={`inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-full px-1.5 py-1.5 text-[10px] leading-tight font-semibold transition-all sm:px-4 sm:text-xs ${
                       active
                         ? 'bg-white text-slate-900 shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{t.label}</span>
+                    <span className="truncate max-w-full">{t(tItem.labelKey)}</span>
                   </button>
                 );
               })}
             </nav>
           )}
 
-          {/* Desktop Date Picker & Refresh */}
+          {/* Desktop Language, Date Picker & Refresh */}
           <div className="hidden lg:flex items-center gap-2">
+            <LanguageSwitcher />
             <div className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white px-3 py-1.5 shadow-2xs">
               <Calendar className="h-3.5 w-3.5 text-slate-400" />
               <input
@@ -312,7 +316,7 @@ export default function App() {
         {loading || !data ? (
           <div className="flex h-72 items-center justify-center">
             <div className="flex items-center gap-2.5 rounded-2xl bg-white px-5 py-3.5 text-sm font-medium text-slate-600 shadow-sm border border-black/[0.06]">
-              <RefreshCw className="h-4 w-4 animate-spin text-blue-600" /> Loading Zyron...
+              <RefreshCw className="h-4 w-4 animate-spin text-blue-600" /> {t('loading')}
             </div>
           </div>
         ) : appMode === 'worker' ? (

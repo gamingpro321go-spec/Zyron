@@ -15,11 +15,13 @@ import {
   Search,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 const INCOME_CATEGORIES = ['Detailing & Dusting', 'Polishing & Wax', 'Exterior Wash & Clay', 'Full Service Package', 'Advance / Deposit', 'Other Income'];
 const EXPENSE_CATEGORIES = ['Tools & Equipment', 'Cleaning Supplies', 'Spare Parts', 'Staff Welfare', 'Utilities & Rent', 'Wages / Payout', 'Other Expense'];
 
 export default function FinanceAuditPage({ data, onRefresh, notify }) {
+  const { t } = useI18n();
   const { financeTransactions, auditTrail, vehicles, workers, selectedDate } = data;
 
   const [txTypeFilter, setTxTypeFilter] = useState('all');
@@ -142,55 +144,50 @@ export default function FinanceAuditPage({ data, onRefresh, notify }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Money Received</span>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
+            <span>{t('money_received')}</span>
+            <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-emerald-600">{fmt(stats.income)}</div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Customer payments</div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Tools & Expenses</span>
-            <TrendingDown className="h-4 w-4 text-rose-600" />
+            <span>{t('tools_expenses')}</span>
+            <TrendingDown className="h-4 w-4 text-rose-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-rose-600">{fmt(stats.expense)}</div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Tools & supplies</div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Net Balance</span>
-            <IndianRupee className="h-4 w-4 text-blue-600" />
+            <span>{t('net_balance')}</span>
+            <IndianRupee className="h-4 w-4 text-blue-600 shrink-0" />
           </div>
           <div className={`mt-1.5 text-2xl font-bold tracking-tight ${stats.net >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
             {fmt(stats.net)}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Income minus spent</div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Audit Status</span>
-            <ShieldCheck className="h-4 w-4 text-blue-600" />
+            <span>{t('audit_status')}</span>
+            <ShieldCheck className="h-4 w-4 text-blue-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
             {stats.verifiedCount}{' '}
-            <span className="text-sm font-medium text-amber-600">/ {stats.pendingCount} pending</span>
+            <span className="text-sm font-medium text-amber-600">/ {stats.pendingCount}</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Verified entries</div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Flagged</span>
-            <ShieldAlert className={`h-4 w-4 ${stats.flaggedCount > 0 ? 'text-rose-600' : 'text-slate-400'}`} />
+            <span>{t('flagged')}</span>
+            <ShieldAlert className={`h-4 w-4 shrink-0 ${stats.flaggedCount > 0 ? 'text-rose-600' : 'text-slate-400'}`} />
           </div>
           <div className={`mt-1.5 text-2xl font-bold tracking-tight ${stats.flaggedCount > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
             {stats.flaggedCount}{' '}
             <span className="text-xs font-medium text-slate-500">({fmt(stats.flaggedAmount)})</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Discrepancies</div>
         </div>
       </div>
 
@@ -200,7 +197,7 @@ export default function FinanceAuditPage({ data, onRefresh, notify }) {
         <div className="xl:col-span-4 space-y-6">
           <form onSubmit={handleCreateTx} className="apple-card rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">New Entry</h2>
+              <h2 className="text-base font-semibold text-slate-900">{t('new_entry')}</h2>
               <div className="flex rounded-full bg-[#F5F5F7] p-1">
                 <button
                   type="button"
@@ -209,7 +206,7 @@ export default function FinanceAuditPage({ data, onRefresh, notify }) {
                     formType === 'income' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-600'
                   }`}
                 >
-                  + Money In
+                  {t('money_in')}
                 </button>
                 <button
                   type="button"
@@ -218,7 +215,7 @@ export default function FinanceAuditPage({ data, onRefresh, notify }) {
                     formType === 'expense' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-600'
                   }`}
                 >
-                  - Spent
+                  {t('spent')}
                 </button>
               </div>
             </div>

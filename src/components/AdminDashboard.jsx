@@ -24,8 +24,10 @@ import {
   SendHorizonal,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras, onOpenReview, onOpenAssign }) {
+  const { t } = useI18n();
   const { workers, vehicles, workLogs, cameras, broadcasts, callLogs, financeTransactions = [], assignedWorks = [], selectedDate } = data;
 
   const [selectedVehicleFilter, setSelectedVehicleFilter] = useState('all');
@@ -211,10 +213,10 @@ export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras,
               <ClipboardCheck className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm sm:text-base font-semibold text-slate-900">Review Today&apos;s Work</div>
+              <div className="text-sm sm:text-base font-semibold text-slate-900 leading-snug">{t('review_today_work')}</div>
               <div className="text-xs text-slate-500">
-                {workers.length} workers • {workLogs.length} jobs •{' '}
-                {workLogs.filter((l) => l.photo_data).length} photos
+                {workers.length} {t('worker')} • {workLogs.length} {t('jobs_label')} •{' '}
+                {workLogs.filter((l) => l.photo_data).length} {t('photos_label')}
               </div>
             </div>
           </div>
@@ -233,9 +235,9 @@ export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras,
               <SendHorizonal className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm sm:text-base font-semibold text-slate-900">Assign Work</div>
+              <div className="text-sm sm:text-base font-semibold text-slate-900 leading-snug">{t('assign_work')}</div>
               <div className="text-xs text-slate-500">
-                Send voice notes & photos • {assignedWorks.filter((a) => a.status !== 'completed').length} active
+                {t('send_voice_photos')} • {assignedWorks.filter((a) => a.status !== 'completed').length} {t('active')}
               </div>
             </div>
           </div>
@@ -249,35 +251,35 @@ export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras,
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Vehicles in Bays</span>
-            <Car className="h-4 w-4 text-blue-600" />
+            <span>{t('vehicles_in_bays')}</span>
+            <Car className="h-4 w-4 text-blue-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">{vehicles.length}</div>
           <div className="mt-0.5 text-[11px] font-medium text-emerald-600">
-            {vehicles.filter((v) => v.status === 'completed').length} ready for pickup
+            {vehicles.filter((v) => v.status === 'completed').length} {t('ready_pickup')}
           </div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Jobs Today</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <span>{t('jobs_today')}</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">{workLogs.length}</div>
           <div className="mt-0.5 text-[11px] text-slate-500">
-            {workLogs.filter((l) => l.status === 'in_progress').length} in progress
+            {workLogs.filter((l) => l.status === 'in_progress').length} {t('in_progress')}
           </div>
         </div>
 
         <div className="apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Voice & Photos</span>
-            <Clock className="h-4 w-4 text-indigo-600" />
+            <span>{t('voice_and_photos')}</span>
+            <Clock className="h-4 w-4 text-indigo-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
             {workLogs.filter((l) => l.voice_note_data || l.photo_data).length}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Media updates today</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{t('media_updates')}</div>
         </div>
 
         <button
@@ -288,47 +290,47 @@ export default function AdminDashboard({ data, onRefresh, notify, onOpenCameras,
           }`}
         >
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Active Staff</span>
-            <Users className="h-4 w-4 text-violet-600" />
+            <span>{t('active_staff')}</span>
+            <Users className="h-4 w-4 text-violet-600 shrink-0" />
           </div>
           <div className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
             {clockedInWorkers} / {workers.length}
           </div>
           <div className="mt-0.5 text-[11px] font-medium text-blue-600">
-            {showStaffCard ? 'Hide staff list ▲' : 'Tap to view all ▼'}
+            {showStaffCard ? t('hide_list') : t('tap_view_all')}
           </div>
         </button>
 
         <div className="col-span-2 lg:col-span-1 apple-card rounded-3xl p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Flagged Issues</span>
-            <AlertTriangle className={`h-4 w-4 ${flaggedIssues > 0 ? 'text-rose-600' : 'text-slate-400'}`} />
+            <span>{t('flagged_issues')}</span>
+            <AlertTriangle className={`h-4 w-4 shrink-0 ${flaggedIssues > 0 ? 'text-rose-600' : 'text-slate-400'}`} />
           </div>
           <div className={`mt-1.5 text-2xl font-bold tracking-tight ${flaggedIssues > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
             {flaggedIssues}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500">Needs attention</div>
+          <div className="mt-0.5 text-[11px] text-slate-500">{t('needs_attention')}</div>
         </div>
       </div>
 
       {/* Company Pulse Strip (Pure Overview Snapshot) */}
       <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
         <div className="apple-card rounded-2xl p-3 sm:p-4">
-          <div className="text-[11px] font-medium text-slate-500">Today&apos;s Revenue</div>
+          <div className="text-[11px] font-medium text-slate-500 leading-snug">{t('today_revenue')}</div>
           <div className="mt-0.5 text-sm sm:text-lg font-bold text-emerald-600">
             ₹{todayIncome.toLocaleString('en-IN')}
           </div>
         </div>
         <div className="apple-card rounded-2xl p-3 sm:p-4">
-          <div className="text-[11px] font-medium text-slate-500">Today&apos;s Spent</div>
+          <div className="text-[11px] font-medium text-slate-500 leading-snug">{t('today_spent')}</div>
           <div className="mt-0.5 text-sm sm:text-lg font-bold text-rose-600">
             ₹{todayExpense.toLocaleString('en-IN')}
           </div>
         </div>
         <div className="apple-card rounded-2xl p-3 sm:p-4">
-          <div className="text-[11px] font-medium text-slate-500">Pending Audits</div>
+          <div className="text-[11px] font-medium text-slate-500 leading-snug">{t('pending_audits')}</div>
           <div className="mt-0.5 text-sm sm:text-lg font-bold text-amber-600">
-            {pendingAudits} items
+            {pendingAudits} {t('items')}
           </div>
         </div>
       </div>

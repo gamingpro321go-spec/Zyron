@@ -15,15 +15,17 @@ import {
   Fingerprint,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 const SECTIONS = [
-  { id: 'staff', label: 'Staff & Attendance', icon: Users },
-  { id: 'pay', label: 'Advances & Bonuses', icon: IndianRupee },
-  { id: 'roster', label: 'Roster & Bays', icon: CalendarClock },
-  { id: 'warranties', label: 'Workstation & Warranties', icon: ShieldCheck },
+  { id: 'staff', labelKey: 'sec_staff', icon: Users },
+  { id: 'pay', labelKey: 'sec_pay', icon: IndianRupee },
+  { id: 'roster', labelKey: 'sec_roster', icon: CalendarClock },
+  { id: 'warranties', labelKey: 'sec_warranties', icon: ShieldCheck },
 ];
 
 export default function ManagePage({ data, onRefresh, notify }) {
+  const { t } = useI18n();
   const {
     workers = [],
     vehicles = [],
@@ -187,9 +189,9 @@ export default function ManagePage({ data, onRefresh, notify }) {
       {/* Sub-navigation Pills */}
       <div className="apple-card flex flex-wrap items-center justify-between gap-3 rounded-3xl p-4 sm:p-5">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Manage Workshop</h2>
-          <p className="text-xs text-slate-500">
-            Workers, attendance, advances, bonuses, rosters, equipment & warranties.
+          <h2 className="text-base font-semibold text-slate-900">{t('manage_workshop')}</h2>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {t('manage_sub')}
           </p>
         </div>
         <button
@@ -201,10 +203,10 @@ export default function ManagePage({ data, onRefresh, notify }) {
               : 'bg-[#F5F5F7] text-slate-600'
           }`}
         >
-          <Fingerprint className="h-4 w-4" />
-          Fingerprint Login: {adminBioEnabled ? 'ON' : 'OFF'}
+          <Fingerprint className="h-4 w-4 shrink-0" />
+          {t('fp_login')}: {adminBioEnabled ? 'ON' : 'OFF'}
         </button>
-        <div className="flex flex-wrap gap-1.5 rounded-full bg-[#F5F5F7] p-1">
+        <div className="flex flex-wrap gap-1.5 rounded-2xl sm:rounded-full bg-[#F5F5F7] p-1 w-full sm:w-auto">
           {SECTIONS.map((s) => {
             const Icon = s.icon;
             const active = section === s.id;
@@ -216,8 +218,8 @@ export default function ManagePage({ data, onRefresh, notify }) {
                   active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {s.label}
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                {t(s.labelKey)}
               </button>
             );
           })}

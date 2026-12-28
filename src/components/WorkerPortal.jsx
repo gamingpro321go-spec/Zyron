@@ -18,6 +18,7 @@ import {
   Fingerprint,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n, LanguageSwitcher } from '../i18n';
 
 function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
   return new Promise((resolve, reject) => {
@@ -42,6 +43,7 @@ function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
 }
 
 export default function WorkerPortal({ data, onRefresh, notify }) {
+  const { t } = useI18n();
   const { workers, vehicles, workLogs, assignedWorks = [], selectedDate } = data;
 
   const [signedInWorkerId, setSignedInWorkerId] = useState(() => {
@@ -402,22 +404,22 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             <Fingerprint className="h-9 w-9" />
           </div>
           <div className="space-y-1.5">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.24em] text-blue-600">
-              One-Time Setup
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-600">
+              {t('one_time_setup')}
             </div>
             <h2 className="text-xl font-semibold text-slate-900">
-              Register Your Fingerprint
+              {t('register_fp')}
             </h2>
-            <p className="text-xs text-slate-500">
-              Link your fingerprint permanently to <span className="font-semibold text-slate-800">{showBioEnrollPrompt.name}</span> on this phone for instant login next time.
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {t('register_fp_desc')} ({showBioEnrollPrompt.name})
             </p>
           </div>
           <button
             type="button"
             onClick={() => enrollWorkerFingerprint(showBioEnrollPrompt)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
           >
-            <Fingerprint className="h-5 w-5" /> Scan Fingerprint Now
+            <Fingerprint className="h-5 w-5 shrink-0" /> {t('scan_fp_now')}
           </button>
           <button
             type="button"
@@ -428,7 +430,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             }}
             className="w-full py-2 text-xs font-medium text-slate-400 hover:text-slate-600"
           >
-            Skip for now
+            {t('skip_now')}
           </button>
         </div>
       </div>
@@ -447,11 +449,11 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
               .join('')
               .slice(0, 2)}
           </div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-blue-600">
-            Zyron • Welcome
+          <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-600">
+            {t('brand')} • {t('welcome')}
           </div>
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
-            Welcome, {welcomeWorker.name}
+            {t('welcome_user')} {welcomeWorker.name}
           </h2>
           <p className="text-xs text-slate-500">{welcomeWorker.role}</p>
         </div>
@@ -462,17 +464,21 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   if (!activeWorker) {
     return (
       <div className="mx-auto max-w-sm pt-4 pb-6">
-        <div className="rounded-[36px] border border-black/[0.06] bg-white/95 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl space-y-6">
+        <div className="rounded-[36px] border border-black/[0.06] bg-white/95 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl space-y-5">
+          <div className="flex justify-center">
+            <LanguageSwitcher compact />
+          </div>
+
           {/* Luxury Worker Crest (No worker list!) */}
           <div className="text-center space-y-2">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-lg shadow-blue-600/20">
               <span className="text-xl font-semibold tracking-tight">Z</span>
             </div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-blue-600">
-              Zyron • Studio Floor
+            <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-600">
+              {t('studio_floor')}
             </div>
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900">Welcome</h2>
-            <p className="text-xs text-slate-500">Enter your private 4-digit PIN to sign in</p>
+            <h2 className="text-xl font-semibold tracking-tight text-slate-900">{t('welcome')}</h2>
+            <p className="text-xs text-slate-500 leading-relaxed">{t('enter_pin')}</p>
           </div>
 
           {/* 4-Dot Passcode Indicator */}
@@ -548,8 +554,8 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             </button>
           </div>
 
-          <p className="text-center text-[10px] text-slate-400">
-            Ask Admin for your private 4-digit PIN
+          <p className="text-center text-[10px] text-slate-400 leading-relaxed">
+            {t('ask_admin_pin')}
           </p>
         </div>
       </div>
@@ -572,14 +578,14 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
           </div>
           <div className="truncate">
             <div className="truncate text-sm font-semibold text-slate-900">{activeWorker.name}</div>
-            <div className="text-[11px] text-slate-500">{myLogs.length} sent today</div>
+            <div className="text-[11px] text-slate-500">{myLogs.length} {t('sent_today_count')}</div>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handleToggleSingleShift}
-            className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-semibold transition ${
               isClockedIn
                 ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
                 : 'bg-emerald-600 text-white'
@@ -587,11 +593,11 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
           >
             {isClockedIn ? (
               <>
-                <LogOut className="h-4 w-4" /> Clock Out
+                <LogOut className="h-4 w-4 shrink-0" /> {t('clock_out')}
               </>
             ) : (
               <>
-                <Play className="h-4 w-4" /> Clock In
+                <Play className="h-4 w-4 shrink-0" /> {t('clock_in')}
               </>
             )}
           </button>
@@ -623,10 +629,10 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         <div className="apple-card rounded-3xl p-5 space-y-3 border-2 border-blue-500/20">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-blue-700">
-              Assigned by Owner ({myAssigned.length})
+              {t('assigned_by_owner')} ({myAssigned.length})
             </h3>
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700">
-              New
+              {t('new_badge')}
             </span>
           </div>
           <div className="space-y-3">
@@ -685,7 +691,7 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
 
         {/* 1. Tap Vehicle */}
         <div>
-          <div className="mb-2 text-xs font-semibold text-slate-700">1. Tap Vehicle</div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">{t('step1_vehicle')}</div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {vehicles.map((v) => {
               const isSelected = Number(selectedVehicleId) === v.id;
@@ -715,11 +721,11 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
 
         {/* 2. Speak / Record Voice (Primary!) + Optional Short Note */}
         <div className="space-y-2.5">
-          <div className="text-xs font-semibold text-slate-700">2. Speak What You Did</div>
+          <div className="text-xs font-semibold text-slate-700">{t('step2_voice')}</div>
           <button
             type="button"
             onClick={toggleAudioRecord}
-            className={`flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-sm font-semibold transition ${
+            className={`flex w-full items-center justify-center gap-2.5 rounded-2xl px-4 py-4 text-sm font-semibold leading-snug text-center transition ${
               isRecording
                 ? 'bg-rose-600 text-white animate-pulse'
                 : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
@@ -727,11 +733,11 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
           >
             {isRecording ? (
               <>
-                <Square className="h-5 w-5" /> Tap to Stop Recording ({recSeconds}s)
+                <Square className="h-5 w-5 shrink-0" /> {t('tap_stop_voice')} ({recSeconds}s)
               </>
             ) : (
               <>
-                <Mic className="h-5 w-5" /> Tap to Record Voice
+                <Mic className="h-5 w-5 shrink-0" /> {t('tap_record_voice')}
               </>
             )}
           </button>
@@ -756,14 +762,14 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             type="text"
             value={taskTitle}
             onChange={(e) => setTaskTitle(e.target.value)}
-            placeholder="Or type short note (optional)"
+            placeholder={t('or_type_note')}
             className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
           />
         </div>
 
         {/* 3. Take Photo */}
         <div>
-          <div className="mb-2 text-xs font-semibold text-slate-700">3. Add Photo</div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">{t('step3_photo')}</div>
           <input
             ref={cameraInputRef}
             type="file"
@@ -784,18 +790,18 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] px-3 py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
             >
-              <Camera className="h-5 w-5 text-blue-600" />
-              Camera
+              <Camera className="h-5 w-5 shrink-0 text-blue-600" />
+              {t('camera')}
             </button>
             <button
               type="button"
               onClick={() => galleryInputRef.current?.click()}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] px-3 py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
             >
-              <ImageIcon className="h-5 w-5 text-blue-600" />
-              Gallery
+              <ImageIcon className="h-5 w-5 shrink-0 text-blue-600" />
+              {t('gallery')}
             </button>
           </div>
 
@@ -815,29 +821,29 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
 
         {/* 4. Simple 2-Option Status: Done or Working */}
         <div>
-          <div className="mb-2 text-xs font-semibold text-slate-700">4. Work Status</div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">{t('step4_status')}</div>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setStatus('completed')}
-              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition ${
+              className={`flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-semibold transition ${
                 status === 'completed'
                   ? 'bg-emerald-600 text-white shadow-sm'
                   : 'bg-[#F5F5F7] text-slate-700'
               }`}
             >
-              <CheckCircle2 className="h-4 w-4" /> Done
+              <CheckCircle2 className="h-4 w-4 shrink-0" /> {t('done')}
             </button>
             <button
               type="button"
               onClick={() => setStatus('in_progress')}
-              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition ${
+              className={`flex items-center justify-center gap-2 rounded-2xl px-3 py-3 text-sm font-semibold transition ${
                 status === 'in_progress'
                   ? 'bg-amber-500 text-white shadow-sm'
                   : 'bg-[#F5F5F7] text-slate-700'
               }`}
             >
-              <Clock className="h-4 w-4" /> Working
+              <Clock className="h-4 w-4 shrink-0" /> {t('working')}
             </button>
           </div>
         </div>
@@ -846,19 +852,19 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
         <button
           type="submit"
           disabled={submitting}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-4 text-base font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 py-4 text-base font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition"
         >
-          <Send className="h-5 w-5" />
-          {submitting ? 'Sending...' : 'Send Work'}
+          <Send className="h-5 w-5 shrink-0" />
+          {submitting ? t('sending') : t('send_work')}
         </button>
       </form>
 
       {/* Simple List of Sent Updates Today */}
       <div className="apple-card rounded-3xl p-5 space-y-3">
-        <h3 className="text-sm font-semibold text-slate-900">Sent Today ({myLogs.length})</h3>
+        <h3 className="text-sm font-semibold text-slate-900">{t('sent_today')} ({myLogs.length})</h3>
         {myLogs.length === 0 ? (
           <div className="rounded-2xl bg-[#F5F5F7] p-6 text-center text-xs text-slate-400">
-            Nothing sent yet today.
+            {t('nothing_sent')}
           </div>
         ) : (
           <div className="space-y-2.5">

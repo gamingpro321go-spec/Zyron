@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Delete, Fingerprint } from 'lucide-react';
+import { useI18n, LanguageSwitcher } from '../i18n';
 
 const OWNER_PIN = '0000';
 
 export default function OwnerSignIn({ onSuccess }) {
+  const { t } = useI18n();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const bioEnabled = localStorage.getItem('zyron_admin_bio') !== '0';
@@ -48,7 +50,7 @@ export default function OwnerSignIn({ onSuccess }) {
       } else {
         setTimeout(() => {
           setPin('');
-          setError('Invalid executive passcode');
+          setError(t('invalid_passcode'));
         }, 180);
       }
     }
@@ -61,17 +63,21 @@ export default function OwnerSignIn({ onSuccess }) {
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-[#FFFFFF] via-[#F9F9FB] to-[#F0F1F5] flex items-center justify-center px-5 py-8">
-      <div className="w-full max-w-sm rounded-[36px] border border-black/[0.06] bg-white/90 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl space-y-7">
+      <div className="w-full max-w-sm rounded-[36px] border border-black/[0.06] bg-white/90 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl space-y-6">
+        <div className="flex justify-center">
+          <LanguageSwitcher compact />
+        </div>
+
         {/* Luxury Crest */}
-        <div className="text-center space-y-2.5">
+        <div className="text-center space-y-2">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-slate-950 text-white shadow-lg shadow-slate-900/15 ring-1 ring-amber-400/30">
             <span className="text-xl font-semibold tracking-tight">Z</span>
           </div>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-amber-600">
-            Zyron • Executive
+          <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-600">
+            {t('exec_label')}
           </div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Owner Access</h1>
-          <p className="text-xs text-slate-500">Use fingerprint or 4-digit passcode</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t('owner_access')}</h1>
+          <p className="text-xs text-slate-500 leading-relaxed">{t('owner_sub')}</p>
         </div>
 
         {/* 4-Dot Passcode Indicator */}
@@ -138,7 +144,7 @@ export default function OwnerSignIn({ onSuccess }) {
 
         <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-slate-400">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          <span>Protected Executive Access</span>
+          <span>{t('protected_access')}</span>
         </div>
       </div>
     </div>

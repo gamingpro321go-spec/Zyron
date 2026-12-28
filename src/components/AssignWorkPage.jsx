@@ -16,6 +16,7 @@ import {
   SendHorizonal,
 } from 'lucide-react';
 import { api } from '../api';
+import { useI18n } from '../i18n';
 
 function compressImage(file, maxWidth = 1024, quality = 0.75) {
   return new Promise((resolve, reject) => {
@@ -39,6 +40,7 @@ function compressImage(file, maxWidth = 1024, quality = 0.75) {
 }
 
 export default function AssignWorkPage({ data, onRefresh, notify, onBack }) {
+  const { t } = useI18n();
   const { workers = [], vehicles = [], assignedWorks = [], selectedDate } = data;
 
   const [search, setSearch] = useState('');
@@ -382,14 +384,14 @@ export default function AssignWorkPage({ data, onRefresh, notify, onBack }) {
             onClick={onBack}
             className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F5F7] px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-200 transition"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Overview
+            <ArrowLeft className="h-3.5 w-3.5" /> {t('back_overview')}
           </button>
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
               <SendHorizonal className="h-4 w-4 text-blue-600" />
-              Assign Work
+              {t('assign_work')}
             </h2>
-            <p className="text-xs text-slate-500">Search or tap a worker to send voice notes & images.</p>
+            <p className="text-xs text-slate-500">{t('assign_sub')}</p>
           </div>
         </div>
       </div>
@@ -401,7 +403,7 @@ export default function AssignWorkPage({ data, onRefresh, notify, onBack }) {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search worker by name or role..."
+          placeholder={t('search_worker')}
           className="w-full rounded-2xl border border-black/[0.08] bg-white pl-11 pr-4 py-3 text-sm text-slate-900 placeholder-slate-400 shadow-2xs focus:border-blue-500 focus:outline-none"
         />
       </div>
