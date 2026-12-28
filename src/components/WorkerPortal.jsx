@@ -45,7 +45,7 @@ function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
 }
 
 export default function WorkerPortal({ data, onRefresh, notify }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { workers, vehicles, workLogs, assignedWorks = [], appSettings = {}, selectedDate } = data;
 
   const [signedInWorkerId, setSignedInWorkerId] = useState(() => {
@@ -167,17 +167,17 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
     alarmRinging,
   ]);
 
-  // Sync Native Android Background AlarmManager whenever settings or today's submission changes
+  // Sync Native Android Background AlarmManager whenever settings, language, or submission changes
   React.useEffect(() => {
     if (typeof window !== 'undefined' && window.ZyronAlarm && typeof window.ZyronAlarm.syncAlarm === 'function') {
       const enabled = Boolean(activeWorker) && appSettings.alarm_enabled !== 0 && appSettings.alarm_enabled !== false;
       const targetTime = appSettings.alarm_time || '19:00';
       const snoozeMins = Number(appSettings.alarm_snooze_mins) || 15;
       try {
-        window.ZyronAlarm.syncAlarm(enabled, targetTime, snoozeMins, Boolean(hasSubmittedInWindow));
+        window.ZyronAlarm.syncAlarm(enabled, targetTime, snoozeMins, Boolean(hasSubmittedInWindow), lang || 'en');
       } catch {}
     }
-  }, [activeWorker, appSettings.alarm_enabled, appSettings.alarm_time, appSettings.alarm_snooze_mins, hasSubmittedInWindow]);
+  }, [activeWorker, appSettings.alarm_enabled, appSettings.alarm_time, appSettings.alarm_snooze_mins, hasSubmittedInWindow, lang]);
 
   // Safety auto-snooze after 45s so sound never loops indefinitely
   React.useEffect(() => {
