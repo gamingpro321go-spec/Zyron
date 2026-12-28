@@ -1,0 +1,858 @@
+import React, { useState, useMemo, useRef } from 'react';
+import {
+  CheckCircle2,
+  Play,
+  LogOut,
+  Trash2,
+  Lock,
+  UserCheck,
+  Mic,
+  Square,
+  Camera,
+  Image as ImageIcon,
+  X,
+  Volume2,
+  Clock,
+  Send,
+  Delete,
+  Fingerprint,
+} from 'lucide-react';
+import { api } from '../api';
+
+function compressImageFile(file, maxWidth = 1024, quality = 0.75) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = reject;
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function WorkerPortal({ data, onRefresh, notify }) {
+  const { workers, vehicles, workLogs, assignedWorks = [], selectedDate } = data;
+
+  const [signedInWorkerId, setSignedInWorkerId] = useState(() => {
+    const saved = sessionStorage.getItem('zyron_worker_id');
+    return saved ? Number(saved) : null;
+  });
+
+  const [welcomeWorker, setWelcomeWorker] = useState(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [lockUntil, setLockUntil] = useState(0);
+  const [lockSecsLeft, setLockSecsLeft] = useState(0);
+  const [showSwitchModal, setShowSwitchModal] = useState(false);
+  const [ownerOverridePin, setOwnerOverridePin] = useState('');
+  const [bioWorkerId, setBioWorkerId] = useState(() => {
+    const saved = localStorage.getItem('zyron_worker_bio_id');
+    return saved ? Number(saved) : null;
+  });
+
+  const activeWorker = useMemo(
+    () => workers.find((w) => w.id === Number(signedInWorkerId)) || null,
+    [workers, signedInWorkerId]
+  );
+
+  // Ultra-simple Worker Form State (No time, no complex statuses)
+  const [selectedVehicleId, setSelectedVehicleId] = useState(vehicles[0]?.id || '');
+  const [taskTitle, setTaskTitle] = useState('');
+  const [status, setStatus] = useState('completed'); // 'completed' (Done) | 'in_progress' (Working)
+  const [photoData, setPhotoData] = useState('');
+  const [voiceNoteData, setVoiceNoteData] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [justLoggedBanner, setJustLoggedBanner] = useState(null);
+
+  // Audio Recorder (Always records real playable audio!)
+  const [isRecording, setIsRecording] = useState(false);
+  const [recSeconds, setRecSeconds] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const timerRef = useRef(null);
+
+  const cameraInputRef = useRef(null);
+  const galleryInputRef = useRef(null);
+
+  const myLogs = useMemo(
+    () => (activeWorker ? workLogs.filter((l) => l.worker_id === activeWorker.id) : []),
+    [workLogs, activeWorker]
+  );
+
+  const myAssigned = useMemo(
+    () =>
+      activeWorker
+        ? assignedWorks.filter((a) => a.worker_id === activeWorker.id && a.status !== 'completed')
+        : [],
+    [assignedWorks, activeWorker]
+  );
+
+  const selectedVehicle = vehicles.find((v) => v.id === Number(selectedVehicleId));
+
+  function triggerWorkerBiometric() {
+    if (!bioWorkerId) {
+      setPinError('Sign in with PIN once, then turn ON Fingerprint');
+      return;
+    }
+    const candidate = workers.find((w) => w.id === Number(bioWorkerId));
+    if (!candidate) {
+      setPinError('Worker not found');
+      return;
+    }
+    if (!window.ZyronBio) {
+      setPinError('Fingerprint available in Zyron Android app');
+      return;
+    }
+    window.__onZyronBioResult = (ok) => {
+      if (ok) {
+        sessionStorage.setItem('zyron_worker_id', String(candidate.id));
+        setPinInput('');
+        setPinError('');
+        setWrongAttempts(0);
+        setWelcomeWorker(candidate);
+        setTimeout(() => {
+          setWelcomeWorker(null);
+          setSignedInWorkerId(candidate.id);
+        }, 1500);
+      } else {
+        setPinError('Fingerprint not recognized');
+      }
+    };
+    window.ZyronBio.authenticate('Zyron Worker', `Verify fingerprint for ${candidate.name}`);
+  }
+
+  function toggleWorkerBioSetting() {
+    if (!activeWorker) return;
+    if (bioWorkerId === activeWorker.id) {
+      localStorage.removeItem('zyron_worker_bio_id');
+      setBioWorkerId(null);
+      notify('Fingerprint Login turned OFF', 'success');
+    } else {
+      localStorage.setItem('zyron_worker_bio_id', String(activeWorker.id));
+      setBioWorkerId(activeWorker.id);
+      notify('Fingerprint Login enabled for this phone!', 'success');
+    }
+  }
+
+  function handlePinDigit(d) {
+    if (Date.now() < lockUntil) return;
+    if (pinInput.length >= 4) return;
+    const next = pinInput + d;
+    setPinInput(next);
+    setPinError('');
+    if (next.length === 4) {
+      const candidate = workers.find((w) => w.pin === next);
+      if (candidate) {
+        sessionStorage.setItem('zyron_worker_id', String(candidate.id));
+        setPinInput('');
+        setPinError('');
+        setWrongAttempts(0);
+        setWelcomeWorker(candidate);
+        setTimeout(() => {
+          setWelcomeWorker(null);
+          setSignedInWorkerId(candidate.id);
+        }, 1500);
+      } else {
+        const nextAttempts = wrongAttempts + 1;
+        setWrongAttempts(nextAttempts);
+        setTimeout(() => {
+          setPinInput('');
+          if (nextAttempts >= 3) {
+            const until = Date.now() + 30000;
+            setLockUntil(until);
+            setLockSecsLeft(30);
+            setWrongAttempts(0);
+            setPinError('Too many wrong tries. Locked for 30s.');
+            const iv = setInterval(() => {
+              const rem = Math.ceil((until - Date.now()) / 1000);
+              if (rem <= 0) {
+                clearInterval(iv);
+                setLockSecsLeft(0);
+                setPinError('');
+              } else {
+                setLockSecsLeft(rem);
+              }
+            }, 1000);
+          } else {
+            setPinError(`Wrong PIN (${3 - nextAttempts} tries left)`);
+          }
+        }, 180);
+      }
+    }
+  }
+
+  function handlePinBackspace() {
+    if (Date.now() < lockUntil) return;
+    setPinInput((p) => p.slice(0, -1));
+    setPinError('');
+  }
+
+  function handleConfirmOwnerSwitch(e) {
+    e.preventDefault();
+    if (ownerOverridePin.trim() === '0000') {
+      sessionStorage.removeItem('zyron_worker_id');
+      setSignedInWorkerId(null);
+      setShowSwitchModal(false);
+      setOwnerOverridePin('');
+      setPinInput('');
+      setPinError('');
+      notify('Signed out', 'success');
+    } else {
+      notify('Wrong Owner Passcode', 'error');
+    }
+  }
+
+  function handleSignOutWorker() {
+    localStorage.removeItem('zyron_worker_id');
+    setSignedInWorkerId(null);
+    setPinInput('');
+    setPinError('');
+  }
+
+  async function handlePhotoSelected(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file);
+      setPhotoData(compressed);
+      notify('Photo added', 'success');
+    } catch {
+      notify('Could not read photo', 'error');
+    }
+    e.target.value = '';
+  }
+
+  async function toggleAudioRecord() {
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      clearInterval(timerRef.current);
+      setIsRecording(false);
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setVoiceNoteData(reader.result);
+          notify('Voice recorded!', 'success');
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecSeconds(0);
+      setIsRecording(true);
+      timerRef.current = setInterval(() => {
+        setRecSeconds((s) => s + 1);
+      }, 1000);
+    } catch {
+      notify('Please allow Microphone permission', 'error');
+    }
+  }
+
+  async function handleSendWork(e) {
+    e.preventDefault();
+    if (!activeWorker || !selectedVehicleId) {
+      notify('Tap a vehicle first', 'error');
+      return;
+    }
+    if (!voiceNoteData && !photoData && !taskTitle.trim()) {
+      notify('Record a voice message, take a photo, or type a note.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const autoTitle =
+        taskTitle.trim() ||
+        (voiceNoteData && photoData
+          ? 'Voice + Photo Update'
+          : voiceNoteData
+          ? 'Voice Update'
+          : 'Photo Update');
+
+      await api.createWorkLog({
+        vehicle_id: Number(selectedVehicleId),
+        worker_id: activeWorker.id,
+        work_date: selectedDate,
+        task_title: autoTitle,
+        category: 'Daily Update',
+        duration_mins: 0,
+        status,
+        tools_used: '',
+        notes: '',
+        issue_flagged: 0,
+        camera_bay: selectedVehicle?.bay_number || '',
+        photo_data: photoData,
+        voice_note_data: voiceNoteData,
+      });
+
+      setJustLoggedBanner(`Sent for ${selectedVehicle?.bay_number} (${selectedVehicle?.plate_number})`);
+      setTimeout(() => setJustLoggedBanner(null), 4000);
+      setTaskTitle('');
+      setPhotoData('');
+      setVoiceNoteData('');
+      setStatus('completed');
+      notify('Work sent to Owner!', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleToggleSingleShift() {
+    if (!activeWorker) return;
+    const isClockedIn = activeWorker.shift_status === 'clocked_in';
+    const nextStatus = isClockedIn ? 'clocked_out' : 'clocked_in';
+    try {
+      await api.updateWorkerShift(activeWorker.id, { shift_status: nextStatus });
+      notify(nextStatus === 'clocked_in' ? 'Clocked In' : 'Clocked Out', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleDeleteLog(id) {
+    await api.deleteWorkLog(id);
+    notify('Removed', 'success');
+    await onRefresh();
+  }
+
+  // Luxury Welcome Splash after PIN match
+  if (welcomeWorker) {
+    return (
+      <div className="mx-auto max-w-sm pt-10 pb-6">
+        <div className="rounded-[36px] border border-black/[0.06] bg-white/95 p-8 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl text-center space-y-4">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-blue-600 to-blue-700 text-xl font-bold text-white shadow-lg shadow-blue-600/25">
+            {welcomeWorker.name
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)}
+          </div>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-blue-600">
+            Zyron • Welcome
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Welcome, {welcomeWorker.name}
+          </h2>
+          <p className="text-xs text-slate-500">{welcomeWorker.role}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeWorker) {
+    return (
+      <div className="mx-auto max-w-sm pt-4 pb-6">
+        <div className="rounded-[36px] border border-black/[0.06] bg-white/95 p-7 shadow-[0_24px_64px_rgba(0,0,0,0.06)] backdrop-blur-2xl space-y-6">
+          {/* Luxury Worker Crest (No worker list!) */}
+          <div className="text-center space-y-2">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-lg shadow-blue-600/20">
+              <span className="text-xl font-semibold tracking-tight">Z</span>
+            </div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.26em] text-blue-600">
+              Zyron • Studio Floor
+            </div>
+            <h2 className="text-xl font-semibold tracking-tight text-slate-900">Welcome</h2>
+            <p className="text-xs text-slate-500">Enter your private 4-digit PIN to sign in</p>
+          </div>
+
+          {/* 4-Dot Passcode Indicator */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-center gap-4">
+              {[0, 1, 2, 3].map((i) => {
+                const filled = i < pinInput.length;
+                return (
+                  <div
+                    key={i}
+                    className={`h-3.5 w-3.5 rounded-full transition-all duration-150 ${
+                      pinError
+                        ? 'bg-rose-500 scale-110'
+                        : filled
+                        ? 'bg-blue-600 scale-110'
+                        : 'bg-slate-200'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <div className="h-4 text-center text-[11px] font-medium text-rose-600">
+              {lockSecsLeft > 0 ? `Locked for ${lockSecsLeft}s` : pinError}
+            </div>
+          </div>
+
+          {/* Tactile Luxury Keypad */}
+          <div className="grid grid-cols-3 gap-2.5 px-2">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+              <button
+                key={d}
+                type="button"
+                disabled={lockSecsLeft > 0}
+                onClick={() => handlePinDigit(d)}
+                className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F5F5F7] text-lg font-medium text-slate-900 transition active:scale-95 active:bg-slate-200 hover:bg-slate-200/70 disabled:opacity-40"
+              >
+                {d}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={triggerWorkerBiometric}
+              title="Unlock with Fingerprint"
+              className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full transition active:scale-95 ${
+                bioWorkerId
+                  ? 'bg-blue-50 text-blue-600 hover:bg-blue-100'
+                  : 'bg-[#F5F5F7] text-slate-400'
+              }`}
+            >
+              <Fingerprint className="h-6 w-6" />
+            </button>
+            <button
+              type="button"
+              disabled={lockSecsLeft > 0}
+              onClick={() => handlePinDigit('0')}
+              className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#F5F5F7] text-lg font-medium text-slate-900 transition active:scale-95 active:bg-slate-200 hover:bg-slate-200/70 disabled:opacity-40"
+            >
+              0
+            </button>
+            <button
+              type="button"
+              disabled={lockSecsLeft > 0}
+              onClick={handlePinBackspace}
+              className="mx-auto flex h-14 w-14 items-center justify-center rounded-full text-slate-500 transition active:scale-95 hover:bg-[#F5F5F7] disabled:opacity-40"
+            >
+              <Delete className="h-5 w-5" />
+            </button>
+          </div>
+
+          <p className="text-center text-[10px] text-slate-400">
+            Ask Admin for your private 4-digit PIN
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const isClockedIn = activeWorker.shift_status === 'clocked_in';
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5">
+      {/* Compact Worker Bar + Single Larger Clock In/Out Button */}
+      <div className="apple-card flex items-center justify-between gap-2 rounded-3xl px-4 py-3.5">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-sm font-bold text-white">
+            {activeWorker.name
+              .split(' ')
+              .map((n) => n[0])
+              .join('')
+              .slice(0, 2)}
+          </div>
+          <div className="truncate">
+            <div className="truncate text-sm font-semibold text-slate-900">{activeWorker.name}</div>
+            <div className="text-[11px] text-slate-500">{myLogs.length} sent today</div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleToggleSingleShift}
+            className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold transition ${
+              isClockedIn
+                ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200'
+                : 'bg-emerald-600 text-white'
+            }`}
+          >
+            {isClockedIn ? (
+              <>
+                <LogOut className="h-4 w-4" /> Clock Out
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" /> Clock In
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={toggleWorkerBioSetting}
+            title="Fingerprint Login Setting"
+            className={`rounded-full p-2.5 transition ${
+              bioWorkerId === activeWorker.id
+                ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                : 'bg-[#F5F5F7] text-slate-500 hover:bg-slate-200'
+            }`}
+          >
+            <Fingerprint className="h-4 w-4" />
+          </button>
+
+          <button
+            onClick={() => setShowSwitchModal(true)}
+            title="Switch Worker (Requires Owner Passcode)"
+            className="rounded-full bg-[#F5F5F7] p-2.5 text-slate-600 hover:bg-slate-200"
+          >
+            <Lock className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Assigned Work from Owner (Voice & Images) */}
+      {myAssigned.length > 0 && (
+        <div className="apple-card rounded-3xl p-5 space-y-3 border-2 border-blue-500/20">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-blue-700">
+              Assigned by Owner ({myAssigned.length})
+            </h3>
+            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[10px] font-semibold text-blue-700">
+              New
+            </span>
+          </div>
+          <div className="space-y-3">
+            {myAssigned.map((a) => (
+              <div key={a.id} className="rounded-2xl bg-[#F5F5F7] p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    {a.plate_number && (
+                      <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800">
+                        {a.bay_number} • {a.plate_number}
+                      </span>
+                    )}
+                    <div className="mt-1 text-xs font-semibold text-slate-900">{a.title}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await api.updateAssignedWork(a.id, { status: 'completed' });
+                      notify('Marked assigned work Done!', 'success');
+                      await onRefresh();
+                    }}
+                    className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Done
+                  </button>
+                </div>
+                {a.voice_note_data && (
+                  <audio controls src={a.voice_note_data} className="h-8 w-full" />
+                )}
+                {a.images?.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {a.images.map((img, i) => (
+                      <img
+                        key={i}
+                        src={img}
+                        alt="Assigned"
+                        className="h-24 w-32 rounded-xl object-cover border border-black/[0.06]"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* MAIN SIMPLE WORK CARD: Tap Vehicle -> Record Voice -> Take Photo -> Done/Working -> Send */}
+      <form onSubmit={handleSendWork} className="apple-card rounded-3xl p-5 space-y-5">
+        {justLoggedBanner && (
+          <div className="flex items-center gap-2 rounded-2xl bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            {justLoggedBanner}
+          </div>
+        )}
+
+        {/* 1. Tap Vehicle */}
+        <div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">1. Tap Vehicle</div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {vehicles.map((v) => {
+              const isSelected = Number(selectedVehicleId) === v.id;
+              return (
+                <button
+                  type="button"
+                  key={v.id}
+                  onClick={() => setSelectedVehicleId(v.id)}
+                  className={`flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${
+                    isSelected
+                      ? 'border-blue-600 bg-blue-50/80 ring-2 ring-blue-600/20'
+                      : 'border-black/[0.06] bg-[#F5F5F7]'
+                  }`}
+                >
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-800">
+                    {v.bay_number}
+                  </span>
+                  <div className="mt-1.5 font-mono text-xs font-bold text-slate-900">
+                    {v.plate_number}
+                  </div>
+                  <div className="truncate w-full text-[11px] text-slate-500">{v.model}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2. Speak / Record Voice (Primary!) + Optional Short Note */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-semibold text-slate-700">2. Speak What You Did</div>
+          <button
+            type="button"
+            onClick={toggleAudioRecord}
+            className={`flex w-full items-center justify-center gap-3 rounded-2xl py-4 text-sm font-semibold transition ${
+              isRecording
+                ? 'bg-rose-600 text-white animate-pulse'
+                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+            }`}
+          >
+            {isRecording ? (
+              <>
+                <Square className="h-5 w-5" /> Tap to Stop Recording ({recSeconds}s)
+              </>
+            ) : (
+              <>
+                <Mic className="h-5 w-5" /> Tap to Record Voice
+              </>
+            )}
+          </button>
+
+          {voiceNoteData && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#F5F5F7] p-3">
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <Volume2 className="h-4 w-4 text-blue-600 shrink-0" />
+                <audio controls src={voiceNoteData} className="h-8 w-full" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setVoiceNoteData('')}
+                className="rounded-full bg-white p-1.5 text-slate-500"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          <input
+            type="text"
+            value={taskTitle}
+            onChange={(e) => setTaskTitle(e.target.value)}
+            placeholder="Or type short note (optional)"
+            className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        {/* 3. Take Photo */}
+        <div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">3. Add Photo</div>
+          <input
+            ref={cameraInputRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handlePhotoSelected}
+            className="hidden"
+          />
+          <input
+            ref={galleryInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhotoSelected}
+            className="hidden"
+          />
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
+            >
+              <Camera className="h-5 w-5 text-blue-600" />
+              Camera
+            </button>
+            <button
+              type="button"
+              onClick={() => galleryInputRef.current?.click()}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#F5F5F7] py-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-200/70"
+            >
+              <ImageIcon className="h-5 w-5 text-blue-600" />
+              Gallery
+            </button>
+          </div>
+
+          {photoData && (
+            <div className="relative mt-3 inline-block overflow-hidden rounded-2xl border border-black/[0.08]">
+              <img src={photoData} alt="Attached" className="h-28 w-40 object-cover" />
+              <button
+                type="button"
+                onClick={() => setPhotoData('')}
+                className="absolute right-1.5 top-1.5 rounded-full bg-black/65 p-1 text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 4. Simple 2-Option Status: Done or Working */}
+        <div>
+          <div className="mb-2 text-xs font-semibold text-slate-700">4. Work Status</div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStatus('completed')}
+              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition ${
+                status === 'completed'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-[#F5F5F7] text-slate-700'
+              }`}
+            >
+              <CheckCircle2 className="h-4 w-4" /> Done
+            </button>
+            <button
+              type="button"
+              onClick={() => setStatus('in_progress')}
+              className={`flex items-center justify-center gap-2 rounded-2xl py-3 text-sm font-semibold transition ${
+                status === 'in_progress'
+                  ? 'bg-amber-500 text-white shadow-sm'
+                  : 'bg-[#F5F5F7] text-slate-700'
+              }`}
+            >
+              <Clock className="h-4 w-4" /> Working
+            </button>
+          </div>
+        </div>
+
+        {/* 5. Big Send Work Button */}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-4 text-base font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50 transition"
+        >
+          <Send className="h-5 w-5" />
+          {submitting ? 'Sending...' : 'Send Work'}
+        </button>
+      </form>
+
+      {/* Simple List of Sent Updates Today */}
+      <div className="apple-card rounded-3xl p-5 space-y-3">
+        <h3 className="text-sm font-semibold text-slate-900">Sent Today ({myLogs.length})</h3>
+        {myLogs.length === 0 ? (
+          <div className="rounded-2xl bg-[#F5F5F7] p-6 text-center text-xs text-slate-400">
+            Nothing sent yet today.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {myLogs.map((log) => (
+              <div key={log.id} className="rounded-2xl bg-[#F5F5F7] p-3.5 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-slate-800">
+                      {log.bay_number} • {log.plate_number}
+                    </span>
+                    <div className="mt-1.5 text-xs font-semibold text-slate-900">{log.task_title}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        log.status === 'completed'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-700'
+                      }`}
+                    >
+                      {log.status === 'completed' ? 'Done' : 'Working'}
+                    </span>
+                    <button
+                      onClick={() => handleDeleteLog(log.id)}
+                      className="rounded-full p-1 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+                {log.voice_note_data && (
+                  <audio controls src={log.voice_note_data} className="h-8 w-full" />
+                )}
+                {log.photo_data && (
+                  <img
+                    src={log.photo_data}
+                    alt="Sent"
+                    className="h-20 w-28 rounded-xl object-cover border border-black/[0.06]"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Owner Passcode Modal to Switch Worker on This Phone */}
+      {showSwitchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleConfirmOwnerSwitch}
+            className="w-full max-w-xs rounded-3xl bg-white p-6 shadow-2xl space-y-4 text-center"
+          >
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white">
+              <Lock className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Owner Approval Required</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                This phone is locked to {activeWorker.name}. Enter Owner Passcode to switch worker.
+              </p>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={ownerOverridePin}
+              onChange={(e) => setOwnerOverridePin(e.target.value)}
+              placeholder="••••"
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] py-2.5 text-center font-mono text-lg tracking-[0.4em] text-slate-900 focus:outline-none"
+              required
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowSwitchModal(false);
+                  setOwnerOverridePin('');
+                }}
+                className="flex-1 rounded-2xl bg-[#F5F5F7] py-2.5 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex-1 rounded-2xl bg-slate-900 py-2.5 text-xs font-semibold text-white"
+              >
+                Unlock
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

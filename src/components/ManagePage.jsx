@@ -1,0 +1,648 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Users,
+  UserPlus,
+  IndianRupee,
+  CalendarClock,
+  ShieldCheck,
+  Wrench,
+  Ticket,
+  Trash2,
+  Plus,
+  Award,
+  CheckCircle2,
+  AlertTriangle,
+  Fingerprint,
+} from 'lucide-react';
+import { api } from '../api';
+
+const SECTIONS = [
+  { id: 'staff', label: 'Staff & Attendance', icon: Users },
+  { id: 'pay', label: 'Advances & Bonuses', icon: IndianRupee },
+  { id: 'roster', label: 'Roster & Bays', icon: CalendarClock },
+  { id: 'warranties', label: 'Workstation & Warranties', icon: ShieldCheck },
+];
+
+export default function ManagePage({ data, onRefresh, notify }) {
+  const {
+    workers = [],
+    vehicles = [],
+    workerPayouts = [],
+    workerRoster = [],
+    workstationAssets = [],
+    serviceWarranties = [],
+    selectedDate,
+  } = data;
+
+  const [section, setSection] = useState('staff');
+  const [adminBioEnabled, setAdminBioEnabled] = useState(
+    () => localStorage.getItem('zyron_admin_bio') !== '0'
+  );
+
+  function toggleAdminBio() {
+    const next = !adminBioEnabled;
+    setAdminBioEnabled(next);
+    localStorage.setItem('zyron_admin_bio', next ? '1' : '0');
+    notify(next ? 'Admin Fingerprint Login enabled' : 'Admin Fingerprint Login disabled', 'success');
+  }
+
+  // Add Worker State
+  const [newWorker, setNewWorker] = useState({
+    name: '',
+    role: '',
+    phone: '',
+    pin: '',
+    daily_target: 6,
+  });
+
+  // Payout State
+  const [payoutForm, setPayoutForm] = useState({
+    worker_id: workers[0]?.id || 1,
+    payout_type: 'advance',
+    amount: '',
+    payout_date: selectedDate,
+    notes: '',
+  });
+
+  // Workstation Asset State
+  const [assetForm, setAssetForm] = useState({
+    name: '',
+    bay_number: 'Bay 1',
+    condition: 'Operational',
+    warranty_expiry: '',
+    notes: '',
+  });
+
+  // Customer Warranty Ticket State
+  const [warrantyForm, setWarrantyForm] = useState({
+    vehicle_id: vehicles[0]?.id || 1,
+    package_name: '',
+    warranty_months: 6,
+    notes: '',
+  });
+
+  const payoutTotals = useMemo(() => {
+    let adv = 0;
+    let bon = 0;
+    let sal = 0;
+    for (const p of workerPayouts) {
+      if (p.payout_type === 'advance') adv += p.amount;
+      else if (p.payout_type === 'bonus') bon += p.amount;
+      else sal += p.amount;
+    }
+    return { adv, bon, sal };
+  }, [workerPayouts]);
+
+  const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
+  async function handleAddWorker(e) {
+    e.preventDefault();
+    try {
+      await api.createWorker({
+        ...newWorker,
+        pin: newWorker.pin || '1234',
+      });
+      setNewWorker({ name: '', role: '', phone: '', pin: '', daily_target: 6 });
+      notify('New worker added to Zyron', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleAttendanceChange(workerId, shiftStatus) {
+    await api.updateWorker(workerId, { shift_status: shiftStatus });
+    notify(`Attendance updated to ${shiftStatus.replace('_', ' ')}`, 'success');
+    await onRefresh();
+  }
+
+  async function handleDeleteWorker(id, name) {
+    await api.deleteWorker(id);
+    notify(`Removed ${name}`, 'success');
+    await onRefresh();
+  }
+
+  async function handleCreatePayout(e) {
+    e.preventDefault();
+    try {
+      await api.createWorkerPayout(payoutForm);
+      setPayoutForm({ ...payoutForm, amount: '', notes: '' });
+      notify('Payout recorded & synced to Finance', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleUpdateRoster(rosterId, patch) {
+    await api.updateRoster(rosterId, patch);
+    notify('Roster updated', 'success');
+    await onRefresh();
+  }
+
+  async function handleAddAsset(e) {
+    e.preventDefault();
+    try {
+      await api.createAsset(assetForm);
+      setAssetForm({ name: '', bay_number: 'Bay 1', condition: 'Operational', warranty_expiry: '', notes: '' });
+      notify('Workstation equipment added', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleAssetCondition(id, condition) {
+    await api.updateAsset(id, { condition });
+    notify(`Equipment marked ${condition}`, 'success');
+    await onRefresh();
+  }
+
+  async function handleDeleteAsset(id) {
+    await api.deleteAsset(id);
+    notify('Equipment removed', 'success');
+    await onRefresh();
+  }
+
+  async function handleAddWarranty(e) {
+    e.preventDefault();
+    try {
+      await api.createWarranty(warrantyForm);
+      setWarrantyForm({ ...warrantyForm, package_name: '', notes: '' });
+      notify('Service warranty ticket issued', 'success');
+      await onRefresh();
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  }
+
+  async function handleWarrantyStatus(id, status) {
+    await api.updateWarranty(id, { status });
+    notify(`Warranty marked ${status}`, 'success');
+    await onRefresh();
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Sub-navigation Pills */}
+      <div className="apple-card flex flex-wrap items-center justify-between gap-3 rounded-3xl p-4 sm:p-5">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Manage Workshop</h2>
+          <p className="text-xs text-slate-500">
+            Workers, attendance, advances, bonuses, rosters, equipment & warranties.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={toggleAdminBio}
+          className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+            adminBioEnabled
+              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+              : 'bg-[#F5F5F7] text-slate-600'
+          }`}
+        >
+          <Fingerprint className="h-4 w-4" />
+          Fingerprint Login: {adminBioEnabled ? 'ON' : 'OFF'}
+        </button>
+        <div className="flex flex-wrap gap-1.5 rounded-full bg-[#F5F5F7] p-1">
+          {SECTIONS.map((s) => {
+            const Icon = s.icon;
+            const active = section === s.id;
+            return (
+              <button
+                key={s.id}
+                onClick={() => setSection(s.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* SECTION 1: STAFF & ATTENDANCE */}
+      {section === 'staff' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <form onSubmit={handleAddWorker} className="lg:col-span-4 apple-card rounded-3xl p-5 space-y-3.5 h-fit">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <UserPlus className="h-4 w-4 text-blue-600" /> Add New Worker
+            </h3>
+            <input
+              type="text"
+              placeholder="Full Name *"
+              value={newWorker.name}
+              onChange={(e) => setNewWorker({ ...newWorker, name: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-slate-900"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Role (e.g. Interior Detailer) *"
+              value={newWorker.role}
+              onChange={(e) => setNewWorker({ ...newWorker, role: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-slate-900"
+              required
+            />
+            <input
+              type="text"
+              placeholder="Phone Number *"
+              value={newWorker.phone}
+              onChange={(e) => setNewWorker({ ...newWorker, phone: e.target.value })}
+              className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-slate-900"
+              required
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <input
+                type="text"
+                maxLength={4}
+                placeholder="4-Digit PIN (1234)"
+                value={newWorker.pin}
+                onChange={(e) => setNewWorker({ ...newWorker, pin: e.target.value })}
+                className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-xs font-mono text-slate-900"
+              />
+              <input
+                type="number"
+                min="1"
+                placeholder="Daily Target"
+                value={newWorker.daily_target}
+                onChange={(e) => setNewWorker({ ...newWorker, daily_target: e.target.value })}
+                className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-xs text-slate-900"
+              />
+            </div>
+            <button
+              type="submit"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 py-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" /> Add Worker
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 apple-card rounded-3xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Live Attendance & Staff ({workers.length})
+            </h3>
+            <div className="space-y-2.5">
+              {workers.map((w) => (
+                <div
+                  key={w.id}
+                  className="flex flex-col gap-3 rounded-2xl bg-[#F5F5F7] p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-slate-900">{w.name}</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
+                        PIN: {w.pin}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {w.role} • {w.phone} • Target: {w.daily_target}/day
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={w.shift_status}
+                      onChange={(e) => handleAttendanceChange(w.id, e.target.value)}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold focus:outline-none ${
+                        w.shift_status === 'clocked_in'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : w.shift_status === 'on_break'
+                          ? 'bg-amber-100 text-amber-700'
+                          : 'bg-white text-slate-700'
+                      }`}
+                    >
+                      <option value="clocked_in">Present (Clocked In)</option>
+                      <option value="on_break">On Break</option>
+                      <option value="clocked_out">Clocked Out / Absent</option>
+                    </select>
+                    <button
+                      onClick={() => handleDeleteWorker(w.id, w.name)}
+                      className="rounded-full bg-white p-2 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 2: WORKER FINANCES (ADVANCES, BONUSES, SALARY) */}
+      {section === 'pay' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="apple-card rounded-3xl p-4">
+              <div className="text-xs font-medium text-slate-500">Advances Given</div>
+              <div className="mt-1 text-2xl font-bold text-amber-600">{fmt(payoutTotals.adv)}</div>
+            </div>
+            <div className="apple-card rounded-3xl p-4">
+              <div className="text-xs font-medium text-slate-500">Bonuses Awarded</div>
+              <div className="mt-1 text-2xl font-bold text-emerald-600">{fmt(payoutTotals.bon)}</div>
+            </div>
+            <div className="apple-card rounded-3xl p-4">
+              <div className="text-xs font-medium text-slate-500">Salaries Paid</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{fmt(payoutTotals.sal)}</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <form onSubmit={handleCreatePayout} className="lg:col-span-4 apple-card rounded-3xl p-5 space-y-3.5 h-fit">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <Award className="h-4 w-4 text-blue-600" /> Record Advance / Bonus / Salary
+              </h3>
+              <select
+                value={payoutForm.worker_id}
+                onChange={(e) => setPayoutForm({ ...payoutForm, worker_id: e.target.value })}
+                className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm text-slate-900"
+              >
+                {workers.map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-3 gap-1.5">
+                {['advance', 'bonus', 'salary'].map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    onClick={() => setPayoutForm({ ...payoutForm, payout_type: t })}
+                    className={`rounded-2xl py-2 text-xs font-semibold capitalize ${
+                      payoutForm.payout_type === t
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-[#F5F5F7] text-slate-700'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <input
+                  type="number"
+                  placeholder="Amount (₹) *"
+                  value={payoutForm.amount}
+                  onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })}
+                  className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+                  required
+                />
+                <input
+                  type="date"
+                  value={payoutForm.payout_date}
+                  onChange={(e) => setPayoutForm({ ...payoutForm, payout_date: e.target.value })}
+                  className="rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3 py-2.5 text-xs text-slate-900"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Reason / Note"
+                value={payoutForm.notes}
+                onChange={(e) => setPayoutForm({ ...payoutForm, notes: e.target.value })}
+                className="w-full rounded-2xl border border-black/[0.08] bg-[#F5F5F7] px-3.5 py-2.5 text-xs text-slate-900"
+              />
+              <button type="submit" className="w-full rounded-2xl bg-blue-600 py-2.5 text-xs font-semibold text-white hover:bg-blue-700">
+                Save & Sync to Finance
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 apple-card rounded-3xl p-5 space-y-2.5">
+              <h3 className="text-sm font-semibold text-slate-900">Worker Payout History ({workerPayouts.length})</h3>
+              {workerPayouts.map((p) => (
+                <div key={p.id} className="flex items-center justify-between rounded-2xl bg-[#F5F5F7] p-3.5">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          p.payout_type === 'bonus'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : p.payout_type === 'advance'
+                            ? 'bg-amber-100 text-amber-700'
+                            : 'bg-blue-100 text-blue-700'
+                        }`}
+                      >
+                        {p.payout_type}
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900">{p.worker_name}</span>
+                      <span className="text-xs text-slate-400">• {p.payout_date}</span>
+                    </div>
+                    {p.notes && <div className="mt-1 text-xs text-slate-500">{p.notes}</div>}
+                  </div>
+                  <div className="text-base font-bold text-slate-900">{fmt(p.amount)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 3: ROSTER & BAYS */}
+      {section === 'roster' && (
+        <div className="apple-card rounded-3xl p-5 space-y-4">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Daily Roster & Bay Assignment</h3>
+            <p className="text-xs text-slate-500">Assign workers to bays, shift hours, or mark day off.</p>
+          </div>
+          <div className="space-y-3">
+            {workerRoster.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-col gap-3 rounded-2xl bg-[#F5F5F7] p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <div className="text-sm font-semibold text-slate-900">{r.worker_name}</div>
+                  <div className="text-xs text-slate-500">{r.worker_role}</div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={r.assigned_bay}
+                    onChange={(e) => handleUpdateRoster(r.id, { assigned_bay: e.target.value })}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                  >
+                    {['Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'All Bays'].map((b) => (
+                      <option key={b} value={b}>{b}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="time"
+                    value={r.shift_start}
+                    onChange={(e) => handleUpdateRoster(r.id, { shift_start: e.target.value })}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                  />
+                  <span className="text-xs text-slate-400">to</span>
+                  <input
+                    type="time"
+                    value={r.shift_end}
+                    onChange={(e) => handleUpdateRoster(r.id, { shift_end: e.target.value })}
+                    className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-800"
+                  />
+                  <button
+                    onClick={() => handleUpdateRoster(r.id, { is_off: !r.is_off })}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      r.is_off ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {r.is_off ? 'Day Off' : 'On Duty'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 4: WORKSTATION ASSETS & WARRANTIES */}
+      {section === 'warranties' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Workstation Equipment & Tool Warranties */}
+          <div className="apple-card rounded-3xl p-5 space-y-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Wrench className="h-4 w-4 text-blue-600" /> Workstation Equipment & Warranties
+            </h3>
+            <form onSubmit={handleAddAsset} className="rounded-2xl bg-[#F5F5F7] p-3.5 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  placeholder="Machine / Tool Name *"
+                  value={assetForm.name}
+                  onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })}
+                  className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                  required
+                />
+                <select
+                  value={assetForm.bay_number}
+                  onChange={(e) => setAssetForm({ ...assetForm, bay_number: e.target.value })}
+                  className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                >
+                  {['Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'Tool Room'].map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="date"
+                  title="Warranty Expiry"
+                  value={assetForm.warranty_expiry}
+                  onChange={(e) => setAssetForm({ ...assetForm, warranty_expiry: e.target.value })}
+                  className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                />
+                <button type="submit" className="rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white">
+                  Add Equipment
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2.5">
+              {workstationAssets.map((a) => (
+                <div key={a.id} className="flex items-start justify-between gap-2 rounded-2xl bg-[#F5F5F7] p-3.5">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700">
+                        {a.bay_number}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-900">{a.name}</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      Warranty until: {a.warranty_expiry || 'N/A'} • Serviced: {a.last_serviced}
+                    </div>
+                    {a.notes && <div className="mt-0.5 text-[11px] text-slate-400">{a.notes}</div>}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <select
+                      value={a.condition}
+                      onChange={(e) => handleAssetCondition(a.id, e.target.value)}
+                      className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                        a.condition === 'Operational'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-700'
+                      }`}
+                    >
+                      <option value="Operational">Operational</option>
+                      <option value="Needs Service">Needs Service</option>
+                      <option value="Out of Order">Out of Order</option>
+                    </select>
+                    <button onClick={() => handleDeleteAsset(a.id)} className="p-1 text-slate-400 hover:text-rose-600">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Customer Service Warranties & Tickets */}
+          <div className="apple-card rounded-3xl p-5 space-y-4">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Ticket className="h-4 w-4 text-emerald-600" /> Customer Service Warranties & Tickets
+            </h3>
+            <form onSubmit={handleAddWarranty} className="rounded-2xl bg-[#F5F5F7] p-3.5 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={warrantyForm.vehicle_id}
+                  onChange={(e) => setWarrantyForm({ ...warrantyForm, vehicle_id: e.target.value })}
+                  className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                >
+                  {vehicles.map((v) => (
+                    <option key={v.id} value={v.id}>{v.plate_number} — {v.model}</option>
+                  ))}
+                </select>
+                <select
+                  value={warrantyForm.warranty_months}
+                  onChange={(e) => setWarrantyForm({ ...warrantyForm, warranty_months: e.target.value })}
+                  className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                >
+                  <option value={3}>3 Months</option>
+                  <option value={6}>6 Months</option>
+                  <option value={12}>12 Months</option>
+                </select>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Package (e.g. Ceramic Dust Shield) *"
+                  value={warrantyForm.package_name}
+                  onChange={(e) => setWarrantyForm({ ...warrantyForm, package_name: e.target.value })}
+                  className="w-full rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs text-slate-900"
+                  required
+                />
+                <button type="submit" className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white">
+                  Issue Ticket
+                </button>
+              </div>
+            </form>
+
+            <div className="space-y-2.5">
+              {serviceWarranties.map((w) => (
+                <div key={w.id} className="flex items-start justify-between gap-2 rounded-2xl bg-[#F5F5F7] p-3.5">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-blue-700">
+                        {w.ticket_number}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-900">{w.package_name}</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      {w.plate_number} ({w.owner_name}) • Valid until {w.valid_until}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleWarrantyStatus(w.id, w.status === 'Active' ? 'Claimed' : 'Active')}
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                      w.status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {w.status === 'Active' ? <CheckCircle2 className="h-3 w-3" /> : <AlertTriangle className="h-3 w-3" />}
+                    {w.status}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
