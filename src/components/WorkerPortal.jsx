@@ -80,15 +80,18 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
   const [taskTitle, setTaskTitle] = useState('');
   const [status, setStatus] = useState('completed'); // 'completed' (Done) | 'in_progress' (Working)
   const [photoData, setPhotoData] = useState('');
-  const [voiceNoteData, setVoiceNoteData] = useState('');
+  const [voiceSegments, setVoiceSegments] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [justLoggedBanner, setJustLoggedBanner] = useState(null);
 
-  // Audio Recorder (Always records real playable audio!)
+  // Audio Recorder (Automatically splits long recordings into 90s segments so nothing is ever rejected!)
   const [isRecording, setIsRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
   const mediaRecorderRef = useRef(null);
+  const streamRef = useRef(null);
   const timerRef = useRef(null);
+  const segmentTimerRef = useRef(null);
+  const isRecordingRef = useRef(false);
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
@@ -372,40 +375,63 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
     e.target.value = '';
   }
 
+  function startNewSegment(stream) {
+    const recorder = new MediaRecorder(stream);
+    const chunks = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    recorder.onstop = () => {
+      if (chunks.length > 0) {
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          setVoiceSegments((prev) => [...prev, reader.result]);
+        };
+        reader.readAsDataURL(blob);
+      }
+      if (isRecordingRef.current && streamRef.current) {
+        startNewSegment(streamRef.current);
+      } else if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+    mediaRecorderRef.current = recorder;
+    recorder.start();
+  }
+
   async function toggleAudioRecord() {
     if (isRecording) {
+      isRecordingRef.current = false;
+      clearInterval(timerRef.current);
+      clearInterval(segmentTimerRef.current);
+      setIsRecording(false);
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
         mediaRecorderRef.current.stop();
       }
-      clearInterval(timerRef.current);
-      setIsRecording(false);
+      notify('Voice recorded!', 'success');
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks = [];
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunks, { type: 'audio/webm' });
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          setVoiceNoteData(reader.result);
-          notify('Voice recorded!', 'success');
-        };
-        reader.readAsDataURL(blob);
-      };
-      mediaRecorderRef.current = recorder;
-      recorder.start();
+      streamRef.current = stream;
+      isRecordingRef.current = true;
       setRecSeconds(0);
       setIsRecording(true);
+      startNewSegment(stream);
+
       timerRef.current = setInterval(() => {
         setRecSeconds((s) => s + 1);
       }, 1000);
+
+      // Seamlessly roll to next segment every 90s so long recordings never exceed upload limits
+      segmentTimerRef.current = setInterval(() => {
+        if (isRecordingRef.current && mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+      }, 90000);
     } catch {
       notify('Please allow Microphone permission', 'error');
     }
@@ -417,42 +443,63 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
       notify('Tap a vehicle first', 'error');
       return;
     }
-    if (!voiceNoteData && !photoData && !taskTitle.trim()) {
+    if (voiceSegments.length === 0 && !photoData && !taskTitle.trim()) {
       notify('Record a voice message, take a photo, or type a note.', 'error');
       return;
     }
 
     setSubmitting(true);
     try {
-      const autoTitle =
+      const baseTitle =
         taskTitle.trim() ||
-        (voiceNoteData && photoData
+        (voiceSegments.length > 0 && photoData
           ? 'Voice + Photo Update'
-          : voiceNoteData
+          : voiceSegments.length > 0
           ? 'Voice Update'
           : 'Photo Update');
 
-      await api.createWorkLog({
-        vehicle_id: Number(selectedVehicleId),
-        worker_id: activeWorker.id,
-        work_date: selectedDate,
-        task_title: autoTitle,
-        category: 'Daily Update',
-        duration_mins: 0,
-        status,
-        tools_used: '',
-        notes: '',
-        issue_flagged: 0,
-        camera_bay: selectedVehicle?.bay_number || '',
-        photo_data: photoData,
-        voice_note_data: voiceNoteData,
-      });
+      if (voiceSegments.length <= 1) {
+        await api.createWorkLog({
+          vehicle_id: Number(selectedVehicleId),
+          worker_id: activeWorker.id,
+          work_date: selectedDate,
+          task_title: baseTitle,
+          category: 'Daily Update',
+          duration_mins: 0,
+          status,
+          tools_used: '',
+          notes: '',
+          issue_flagged: 0,
+          camera_bay: selectedVehicle?.bay_number || '',
+          photo_data: photoData,
+          voice_note_data: voiceSegments[0] || '',
+        });
+      } else {
+        // Automatically send each audio segment cleanly so nothing is ever rejected
+        for (let i = 0; i < voiceSegments.length; i++) {
+          await api.createWorkLog({
+            vehicle_id: Number(selectedVehicleId),
+            worker_id: activeWorker.id,
+            work_date: selectedDate,
+            task_title: `${baseTitle} (Part ${i + 1}/${voiceSegments.length})`,
+            category: 'Daily Update',
+            duration_mins: 0,
+            status,
+            tools_used: '',
+            notes: '',
+            issue_flagged: 0,
+            camera_bay: selectedVehicle?.bay_number || '',
+            photo_data: i === 0 ? photoData : '',
+            voice_note_data: voiceSegments[i],
+          });
+        }
+      }
 
       setJustLoggedBanner(`Sent for ${selectedVehicle?.bay_number} (${selectedVehicle?.plate_number})`);
       setTimeout(() => setJustLoggedBanner(null), 4000);
       setTaskTitle('');
       setPhotoData('');
-      setVoiceNoteData('');
+      setVoiceSegments([]);
       setStatus('completed');
       notify('Work sent to Owner!', 'success');
       await onRefresh();
@@ -762,18 +809,25 @@ export default function WorkerPortal({ data, onRefresh, notify }) {
             )}
           </button>
 
-          {voiceNoteData && (
-            <div className="flex items-center gap-2">
-              <div className="flex-1 min-w-0">
-                <AudioPlayerWithStop src={voiceNoteData} label="Recorded Voice" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setVoiceNoteData('')}
-                className="rounded-full bg-[#F5F5F7] p-2 text-slate-500"
-              >
-                <X className="h-4 w-4" />
-              </button>
+          {voiceSegments.length > 0 && (
+            <div className="space-y-2">
+              {voiceSegments.map((seg, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0">
+                    <AudioPlayerWithStop
+                      src={seg}
+                      label={voiceSegments.length > 1 ? `Voice Part ${idx + 1}` : 'Recorded Voice'}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setVoiceSegments((prev) => prev.filter((_, i) => i !== idx))}
+                    className="rounded-full bg-[#F5F5F7] p-2 text-slate-500"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
